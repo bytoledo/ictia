@@ -1,6 +1,6 @@
 # Ictia — Programmable Structural Metronome
 
-**Ictia** is a Progressive Web App (PWA) metronome engineered for practicing complex piano and chamber repertoire with meter changes, traditional agogic markings (*Andante*, *Allegro*, *Adagio*), and *accelerando* / *ritardando* tempo ramps—optimized for **iPadOS Split View** alongside sheet-music readers like forScore.
+**Ictia** is a cross-platform Progressive Web App (PWA) metronome engineered for practicing complex repertoire—from solo piano to chamber ensembles—with meter changes, traditional agogic markings (*Andante*, *Allegro*, *Adagio*), and *accelerando* / *ritardando* tempo ramps. It runs offline on **desktop, Android, and iPadOS/iOS**, with a responsive layout suited for **tablet Split View** alongside sheet-music readers.
 
 * **GitHub Pages Demo:** `https://bytoledo.github.io/ictia/`
 * **Production PWA (Cloudflare Pages):** Connect `main` with build command `npm run build` and output directory `dist`
@@ -33,7 +33,7 @@ flowchart LR
 
 ### Key Engineering Decisions
 1. **Zero-Jitter Scheduling:** A dedicated *Web Worker* emits ticks every `25 ms` to avoid main-thread timer throttling, while the scheduler queues procedural Web Audio oscillators `100 ms` ahead on `AudioContext.currentTime`.
-2. **100% Offline PWA:** All audio clicks (`woodblock`, `digital`, `soft`) are synthesized procedurally in memory (zero external `.mp3`/`.wav` assets), bundled with a `Service Worker` via `vite-plugin-pwa` for full offline use and home-screen installation on iPadOS without Xcode or Apple Developer signing.
+2. **100% Offline Cross-Platform PWA:** All audio clicks (`woodblock`, `digital`, `soft`) are synthesized procedurally in memory (zero external `.mp3`/`.wav` assets), bundled with a `Service Worker` via `vite-plugin-pwa` for full offline use and home-screen/desktop installation without native app store friction.
 3. **Dual Deployment:** `vite.config.ts` reads `BASE_PATH` to build cleanly for `/` (Cloudflare Pages) or `/ictia/` (GitHub Pages).
 
 ---

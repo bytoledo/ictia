@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
           name: 'Ictia — Metrónomo Estructural',
           short_name: 'Ictia',
           description:
-            'Metrónomo estructural programable por secciones de compases, optimizado para iPadOS y Split View.',
+            'Metrónomo estructural programable por secciones de compases, multiplataforma y offline-first (escritorio, tablet y móvil).',
           theme_color: '#09090b',
           background_color: '#09090b',
           display: 'standalone',

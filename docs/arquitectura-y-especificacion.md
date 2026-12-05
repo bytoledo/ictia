@@ -8,7 +8,7 @@ This document defines the software architecture, domain model, and full feature 
 
 1. **Pure Domain Core (`src/core/`):** All musical logic (chained global measure numbering, accent grouping, tempo ramps, *Speed Trainer*, *Gap Click*, and serialization) lives in pure TypeScript with zero React or DOM dependencies, enabling deterministic unit testing with `Vitest`.
 2. **Decoupled Audio Engine (`src/audio/`):** A *Web Worker* clock (`25 ms`) drives a `100 ms` *Lookahead Scheduler* targeting `AudioContext.currentTime`. The UI reads a synchronized `VisualBeatQueue` via `requestAnimationFrame`.
-3. **Offline-First & Dual Deploy:** `IndexedDB` persistence, full offline caching via `vite-plugin-pwa`, and configurable `BASE_PATH` for both **Cloudflare Pages** (`/`) and **GitHub Pages** (`/ictia/`).
+3. **Offline-First & Dual Deploy:** `IndexedDB` persistence, full offline caching via `vite-plugin-pwa` across desktop and mobile browsers, and configurable `BASE_PATH` for both **Cloudflare Pages** (`/`) and **GitHub Pages** (`/ictia/`).
 
 ---
 
