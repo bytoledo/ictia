@@ -1,63 +1,121 @@
-# Ictia — Programmable Structural Metronome
+<div align="center">
 
-**Ictia** is a cross-platform Progressive Web App (PWA) metronome engineered for practicing complex repertoire—from solo piano to chamber ensembles—with meter changes, traditional agogic markings (*Andante*, *Allegro*, *Adagio*), and *accelerando* / *ritardando* tempo ramps. It runs offline on **desktop, Android, and iPadOS/iOS**, with a responsive layout suited for **tablet Split View** alongside sheet-music readers.
+# ICTIA
 
-* **GitHub Pages Demo:** `https://bytoledo.github.io/ictia/`
-* **Production PWA (Cloudflare Pages):** Connect `main` with build command `npm run build` and output directory `dist`
+**Deterministic Structural Metronome & Measure-Block Sequencer**
+
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-20232A?style=flat&logo=react&logoColor=61DAFB)
+![Web Audio API](https://img.shields.io/badge/Web%20Audio%20API-Zero--Jitter-000000?style=flat)
+![PWA](https://img.shields.io/badge/PWA-Offline%20First-5A0FC8?style=flat&logo=pwa&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-14%20Unit%20Tests-6E9F18?style=flat&logo=vitest&logoColor=white)
+
+Cross-platform offline-first structural metronome and measure-block sequencer engineered around a **Web Worker** lookahead scheduler and procedural **Web Audio API** synthesis.
+
+[Live Demo](https://bytoledo.github.io/ictia/) • [Features](#features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [Documentation](#documentation)
+
+</div>
 
 ---
 
-## Core Features
+## Features
 
-* **Measure-Block Sequencer:** Chainable sections (`m. 1–8`, `m. 9–12`, etc.) with automatic global measure numbering, direct playback from any section, section looping, and configurable count-in bars.
-* **Hybrid Agogic / BPM Selector & Ramps:** Maps classical tempo markings (*Largo* through *Presto*) to standard BPM ranges with fine-grained adjustment and pulse-by-pulse linear interpolation for *accelerando* and *ritardando*.
-* **Irregular & Compound Meters:** Built-in accent presets (`3+2`, `2+3`, `2+2+3`) and per-beat accent editing (`Primary`, `Secondary`, `Normal`, `Muted`), plus selectable **eighth-note subdivision** (default) or **dotted-quarter compound pulse** for `6/8`, `9/8`, and `12/8`.
-* **Practice Tools:**
-  * **Speed Trainer:** Progressive BPM increment in a loop across a selected range of sections.
-  * **Gap Click:** Periodic measure muting while keeping visual beat/measure tracking active to train internal pulse stability.
-* **Music-Stand & Hardware UX:** High-contrast dark/light themes, large touch targets for *Split View*, automatic *Screen Wake Lock*, Bluetooth page-turner pedal shortcuts (`Space`, `←/→`, `PgUp/PgDn`, `R`), offline `IndexedDB` persistence, and routine sharing via `.json` or compact URL hash (`#r=...`).
+* **Zero-Jitter Audio Engine (`src/audio/`):**
+  * Dedicated **Web Worker** driving a `100 ms` lookahead scheduler (`25 ms` tick) locked directly to hardware `AudioContext.currentTime`.
+  * Procedural in-memory sound synthesis (`woodblock`, `digital`, `soft`) built with oscillators and exponential gain envelopes—zero external audio files or decoding latency.
+* **Pure Domain Core (`src/core/`):**
+  * Chained measure-block sequencing (`m. 1–8`, `m. 9–12`) with independent tempo, meter, and subdivision profiles per block.
+  * Compound and irregular time signature presets (`5/4`, `7/8`, `6/8` in eighth-note or dotted-quarter pulse).
+  * Pulse-by-pulse linear tempo interpolation for smooth *accelerando* and *ritardando* transitions, automated **Speed Trainer** loop stepping, and **Gap Click** muting.
+* **Offline Persistence & Serialization (`src/storage/`):**
+  * Local routine storage backed by **IndexedDB** with schema-validated `.json` export/import.
+  * Serverless, UTF-8-safe **Base64URL** hash sharing (`#r=...`) for instant routine transfer via link.
+* **Cross-Platform Stand UX (`src/ui/`):**
+  * High-contrast responsive layout adapted for desktop, mobile, and tablet Split View.
+  * Automatic **Screen Wake Lock** during active playback and **Bluetooth pedal** keyboard shortcuts (`Space`/`Enter`, `←`/`→`, `PgUp`/`PgDn`, `R`).
 
 ---
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    UI["React UI (Split View / Editor)"] -->|PieceRoutine| Core["src/core/ (Timeline, Ramps, Serialization)"]
-    Core -->|TimelineBeatEvent[]| Engine["src/audio/audioEngine.ts"]
-    Worker["scheduler.worker.ts (25ms)"] -->|Tick| Engine
-    Engine -->|Lookahead 100ms| WebAudio["Web Audio API (Procedural Synthesis)"]
-    Engine -->|VisualBeatFrame| RAF["requestAnimationFrame → BeatDisplay"]
-    UI <-->|Offline| IDB["IndexedDB (src/storage/db.ts)"]
+flowchart TD
+    subgraph Worker["Background Thread (Web Worker)"]
+        CLK["25ms High-Resolution Tick"]
+    end
+
+    subgraph Audio["Audio Layer (src/audio/)"]
+        SCH["100ms Lookahead Scheduler"]
+        SYN["Procedural Oscillator + Envelope Synth"]
+        CTX["Web Audio API (AudioContext.currentTime)"]
+    end
+
+    subgraph Core["Domain & Persistence (src/core/ & src/storage/)"]
+        SEQ["Pure TS Measure-Block Timeline"]
+        IDB["IndexedDB + JSON / Base64URL (#r=...)"]
+    end
+
+    subgraph UI["Presentation Layer (React + Tailwind)"]
+        VIEW["High-Contrast Stand UI + Split View"]
+        INP["Touch Controls + Bluetooth Pedal Shortcuts"]
+    end
+
+    CLK -->|Tick Event| SCH
+    SEQ -->|Pulse & Ramp Events| SCH
+    SCH --> SYN
+    SYN --> CTX
+    VIEW <--> SEQ
+    INP --> VIEW
+    SEQ <--> IDB
 ```
 
-### Key Engineering Decisions
-1. **Zero-Jitter Scheduling:** A dedicated *Web Worker* emits ticks every `25 ms` to avoid main-thread timer throttling, while the scheduler queues procedural Web Audio oscillators `100 ms` ahead on `AudioContext.currentTime`.
-2. **100% Offline Cross-Platform PWA:** All audio clicks (`woodblock`, `digital`, `soft`) are synthesized procedurally in memory (zero external `.mp3`/`.wav` assets), bundled with a `Service Worker` via `vite-plugin-pwa` for full offline use and home-screen/desktop installation without native app store friction.
-3. **Dual Deployment:** `vite.config.ts` reads `BASE_PATH` to build cleanly for `/` (Cloudflare Pages) or `/ictia/` (GitHub Pages).
+### Keyboard & Pedal Shortcuts
+
+| Key | Action |
+| :--- | :--- |
+| `Space` / `Enter` | Start / Stop playback |
+| `←` / `PgUp` | Jump to previous section |
+| `→` / `PgDn` | Jump to next section |
+| `R` | Restart current section |
 
 ---
 
-## Local Development
+## Getting Started
+
+1. **Clone the repository**
+
+```bash
+git clone https://github.com/bytoledo/ictia.git
+cd ictia
+```
+
+2. **Install dependencies**
 
 ```bash
 npm install
-npm run dev      # Start local dev server at http://localhost:5173
-npm test         # Run Vitest unit tests
-npm run lint     # Run ESLint
-npm run build    # Type-check + build production bundle & Service Worker
 ```
 
-### GitHub Pages Subpath Build (`/ictia/`)
+3. **Run verification & development server**
 
 ```bash
-BASE_PATH=/ictia/ npm run build
+npm test      # 14 deterministic Vitest unit tests (timeline, ramps, serialization)
+npm run lint  # ESLint static checks
+npm run dev   # Start local Vite dev server
+```
+
+4. **Production & subpath build**
+
+```bash
+npm run build                    # TypeScript check + Vite bundle + Workbox Service Worker
+BASE_PATH=/ictia/ npm run build  # Subpath build for GitHub Pages
 ```
 
 ---
 
-## Project Documentation
+## Documentation
 
-* [Executive Summary](docs/resumen-ejecutivo.md)
-* [Architecture & Technical Specification](docs/arquitectura-y-especificacion.md)
-* [Development Plan](docs/plan-de-desarrollo.md)
+| Document | Scope |
+| :--- | :--- |
+| [Executive Summary](docs/resumen-ejecutivo.md) | Problem statement, offline PWA rationale, and core capabilities. |
+| [Architecture & Specification](docs/arquitectura-y-especificacion.md) | Web Worker timing model, procedural DSP graph, and domain schema. |
+| [Development Plan](docs/plan-de-desarrollo.md) | Milestones, testing strategy, and deployment pipeline. |
