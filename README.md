@@ -1,54 +1,54 @@
-# Ictia — Metrónomo Estructural Programable
+# Ictia — Programmable Structural Metronome
 
-**Ictia** es una aplicación web progresiva (PWA) de metrónomo avanzado diseñada para estudiar repertorio pianístico y música de cámara con cambios de compás, términos agógicos (*Andante*, *Allegro*, *Adagio*) y rampas de *accelerando* / *ritardando*, optimizada para **iPadOS en Split View** junto a lectores de partituras como forScore.
+**Ictia** is a Progressive Web App (PWA) metronome engineered for practicing complex piano and chamber repertoire with meter changes, traditional agogic markings (*Andante*, *Allegro*, *Adagio*), and *accelerando* / *ritardando* tempo ramps—optimized for **iPadOS Split View** alongside sheet-music readers like forScore.
 
-* **Demo en GitHub Pages:** `https://bytoledo.github.io/ictia/`
-* **Distribución PWA (Cloudflare Pages):** Conectar la rama `main` con build `npm run build` y directorio `dist/`
-
----
-
-## Características Principales
-
-* **Secuenciador por Bloques de Compases:** Encadenamiento de secciones (`c. 1–8`, `c. 9–12`, etc.) con numeración global automática, arranque directo desde cualquier sección, bucle por sección y cuenta previa (*count-in*).
-* **Selector Híbrido Agógico / BPM + Rampas:** Mapeo de indicaciones clásicas (*Largo* a *Presto*) con ajuste fino y rampas de *accelerando* / *ritardando* interpoladas pulso por pulso.
-* **Compases Irregulares y Compuestos:** Presets de acentos (`3+2`, `2+3`, `2+2+3`) y soporte en compases compuestos (`6/8`, `9/8`, `12/8`) para subdivisión en corcheas o pulso de negra con puntillo.
-* **Herramientas de Estudio:**
-  * **Speed Trainer:** Incremento progresivo de BPM en bucle sobre un rango de secciones.
-  * **Gap Click:** Silenciamiento periódico de compases manteniendo el conteo visual del pulso.
-* **UX de Atril y Hardware:** Alto contraste (oscuro/claro), botones táctiles amplios para *Split View*, *Screen Wake Lock* automático, soporte de pedales Bluetooth (`Space`, `←/→`, `PgUp/PgDn`, `R`), persistencia offline en `IndexedDB` y compartir rutinas vía `.json` o enlace URL (`#r=...`).
+* **GitHub Pages Demo:** `https://bytoledo.github.io/ictia/`
+* **Production PWA (Cloudflare Pages):** Connect `main` with build command `npm run build` and output directory `dist`
 
 ---
 
-## Arquitectura
+## Core Features
+
+* **Measure-Block Sequencer:** Chainable sections (`m. 1–8`, `m. 9–12`, etc.) with automatic global measure numbering, direct playback from any section, section looping, and configurable count-in bars.
+* **Hybrid Agogic / BPM Selector & Ramps:** Maps classical tempo markings (*Largo* through *Presto*) to standard BPM ranges with fine-grained adjustment and pulse-by-pulse linear interpolation for *accelerando* and *ritardando*.
+* **Irregular & Compound Meters:** Built-in accent presets (`3+2`, `2+3`, `2+2+3`) and per-beat accent editing (`Primary`, `Secondary`, `Normal`, `Muted`), plus selectable **eighth-note subdivision** (default) or **dotted-quarter compound pulse** for `6/8`, `9/8`, and `12/8`.
+* **Practice Tools:**
+  * **Speed Trainer:** Progressive BPM increment in a loop across a selected range of sections.
+  * **Gap Click:** Periodic measure muting while keeping visual beat/measure tracking active to train internal pulse stability.
+* **Music-Stand & Hardware UX:** High-contrast dark/light themes, large touch targets for *Split View*, automatic *Screen Wake Lock*, Bluetooth page-turner pedal shortcuts (`Space`, `←/→`, `PgUp/PgDn`, `R`), offline `IndexedDB` persistence, and routine sharing via `.json` or compact URL hash (`#r=...`).
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    UI["React UI (Split View / Editor)"] -->|PieceRoutine| Core["src/core/ (Timeline, Rampas, Serialización)"]
+    UI["React UI (Split View / Editor)"] -->|PieceRoutine| Core["src/core/ (Timeline, Ramps, Serialization)"]
     Core -->|TimelineBeatEvent[]| Engine["src/audio/audioEngine.ts"]
     Worker["scheduler.worker.ts (25ms)"] -->|Tick| Engine
-    Engine -->|Lookahead 100ms| WebAudio["Web Audio API (Síntesis Procedural)"]
+    Engine -->|Lookahead 100ms| WebAudio["Web Audio API (Procedural Synthesis)"]
     Engine -->|VisualBeatFrame| RAF["requestAnimationFrame → BeatDisplay"]
     UI <-->|Offline| IDB["IndexedDB (src/storage/db.ts)"]
 ```
 
-### Decisiones Técnicas Clave
-1. **Precisión sin *jitter*:** Un *Web Worker* emite ticks cada `25 ms` para evitar el *throttling* de pestañas, mientras el scheduler programa osciladores en `AudioContext.currentTime` con `100 ms` de antelación.
-2. **100 % PWA Offline:** Sin archivos `.mp3`/`.wav` externos (toda la síntesis es procedural en memoria) y con `Service Worker` generado por `vite-plugin-pwa`, garantizando instalación en pantalla de inicio en iPadOS sin Xcode ni certificados.
-3. **Despliegue Dual:** `vite.config.ts` lee `BASE_PATH` para compilar en `/` (Cloudflare Pages) o `/ictia/` (GitHub Pages).
+### Key Engineering Decisions
+1. **Zero-Jitter Scheduling:** A dedicated *Web Worker* emits ticks every `25 ms` to avoid main-thread timer throttling, while the scheduler queues procedural Web Audio oscillators `100 ms` ahead on `AudioContext.currentTime`.
+2. **100% Offline PWA:** All audio clicks (`woodblock`, `digital`, `soft`) are synthesized procedurally in memory (zero external `.mp3`/`.wav` assets), bundled with a `Service Worker` via `vite-plugin-pwa` for full offline use and home-screen installation on iPadOS without Xcode or Apple Developer signing.
+3. **Dual Deployment:** `vite.config.ts` reads `BASE_PATH` to build cleanly for `/` (Cloudflare Pages) or `/ictia/` (GitHub Pages).
 
 ---
 
-## Desarrollo Local
+## Local Development
 
 ```bash
 npm install
-npm run dev      # Servidor local en http://localhost:5173
-npm test         # Pruebas unitarias con Vitest
-npm run lint     # Verificación ESLint
-npm run build    # Compilación TypeScript + Vite + Service Worker
+npm run dev      # Start local dev server at http://localhost:5173
+npm test         # Run Vitest unit tests
+npm run lint     # Run ESLint
+npm run build    # Type-check + build production bundle & Service Worker
 ```
 
-### Build para GitHub Pages (subruta `/ictia/`)
+### GitHub Pages Subpath Build (`/ictia/`)
 
 ```bash
 BASE_PATH=/ictia/ npm run build
@@ -56,8 +56,8 @@ BASE_PATH=/ictia/ npm run build
 
 ---
 
-## Documentación del Proyecto
+## Project Documentation
 
-* [Resumen Ejecutivo](docs/resumen-ejecutivo.md)
-* [Arquitectura y Especificación Técnica](docs/arquitectura-y-especificacion.md)
-* [Plan de Desarrollo](docs/plan-de-desarrollo.md)
+* [Executive Summary](docs/resumen-ejecutivo.md)
+* [Architecture & Technical Specification](docs/arquitectura-y-especificacion.md)
+* [Development Plan](docs/plan-de-desarrollo.md)
