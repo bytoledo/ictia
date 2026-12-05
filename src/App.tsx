@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Moon, Plus, RotateCcw, Sun, Trash2 } from 'lucide-react';
+import { Moon, Plus, RotateCcw, Share2, Sun, Trash2 } from 'lucide-react';
 import type { SoundTimbre } from './audio/soundBank';
+import { decodeRoutineFromHash } from './core/serialization';
 import { resolveSections } from './core/timeline';
 import type { PieceRoutine, SectionBlock } from './core/types';
 import {
@@ -18,10 +19,14 @@ import {
   DEMO_ROUTINE,
 } from './storage/presets';
 import { BeatDisplay } from './ui/components/BeatDisplay';
+import { PracticeTools } from './ui/components/PracticeTools';
 import { SectionEditor } from './ui/components/SectionEditor';
 import { SectionList } from './ui/components/SectionList';
+import { ShareModal } from './ui/components/ShareModal';
 import { TransportBar } from './ui/components/TransportBar';
 import { useMetronome } from './ui/hooks/useMetronome';
+import { useShortcuts } from './ui/hooks/useShortcuts';
+import { useWakeLock } from './ui/hooks/useWakeLock';
 
 export default function App() {
   const [routines, setRoutines] = useState<PieceRoutine[]>([DEMO_ROUTINE]);
@@ -32,6 +37,7 @@ export default function App() {
   );
   const [loopingSectionId, setLoopingSectionId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [isShareOpen, setIsShareOpen] = useState(false);
 
   const metronome = useMetronome();
 
@@ -43,18 +49,37 @@ export default function App() {
         getPreferences(),
       ]);
       if (!mounted) return;
-      setRoutines(loadedRoutines);
-      setPrefs(loadedPrefs);
-      metronome.setVolume(loadedPrefs.volume);
-      metronome.setTimbre(loadedPrefs.timbre);
 
-      const targetId =
+      const sharedFromHash = decodeRoutineFromHash(window.location.hash);
+      let finalRoutines = loadedRoutines;
+      let targetId =
         loadedRoutines.find((r) => r.id === loadedPrefs.activeRoutineId)?.id ??
         loadedRoutines[0]?.id ??
         DEMO_ROUTINE.id;
+
+      if (sharedFromHash) {
+        const imported: PieceRoutine = {
+          ...sharedFromHash,
+          id: crypto.randomUUID(),
+          updatedAt: Date.now(),
+        };
+        finalRoutines = [imported, ...loadedRoutines];
+        targetId = imported.id;
+        void saveRoutine(imported);
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}`,
+        );
+      }
+
+      setRoutines(finalRoutines);
+      setPrefs(loadedPrefs);
+      metronome.setVolume(loadedPrefs.volume);
+      metronome.setTimbre(loadedPrefs.timbre);
       setActiveRoutineId(targetId);
 
-      const active = loadedRoutines.find((r) => r.id === targetId);
+      const active = finalRoutines.find((r) => r.id === targetId);
       if (active?.sections[0]) {
         setSelectedSectionId(active.sections[0].id);
       }
@@ -268,6 +293,25 @@ export default function App() {
   const isDark = prefs.theme === 'dark';
   const editingSection = activeRoutine.sections.find((s) => s.id === editingSectionId);
 
+  useWakeLock(metronome.status === 'playing');
+
+  useShortcuts({
+    onTogglePlay: handleTogglePlay,
+    onPrevSection: handlePrevSection,
+    onNextSection: handleNextSection,
+    onRestartSection: handleRestartSection,
+    disabled: Boolean(editingSection) || isShareOpen,
+  });
+
+  const handleImportRoutine = (imported: PieceRoutine) => {
+    metronome.stop();
+    setRoutines((prev) => [imported, ...prev]);
+    setActiveRoutineId(imported.id);
+    setSelectedSectionId(imported.sections[0]?.id ?? '');
+    updatePrefs({ activeRoutineId: imported.id });
+    void saveRoutine(imported);
+  };
+
   return (
     <div
       className={`min-h-dvh transition-colors ${
@@ -342,6 +386,20 @@ export default function App() {
               }`}
             >
               <RotateCcw className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsShareOpen(true)}
+              title="Compartir o importar rutina"
+              aria-label="Compartir o importar rutina"
+              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
+                isDark
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
+              }`}
+            >
+              <Share2 className="h-4 w-4" />
             </button>
 
             {routines.length > 1 && (
@@ -430,6 +488,19 @@ export default function App() {
             onDeleteSection={handleDeleteSection}
             onAddSection={handleAddSection}
           />
+
+          <PracticeTools
+            sections={resolvedSections}
+            speedTrainer={activeRoutine.speedTrainer}
+            gapClick={activeRoutine.gapClick}
+            isDark={isDark}
+            onChangeSpeedTrainer={(speedTrainer) =>
+              updateRoutine({ ...activeRoutine, speedTrainer })
+            }
+            onChangeGapClick={(gapClick) =>
+              updateRoutine({ ...activeRoutine, gapClick })
+            }
+          />
         </div>
       </main>
 
@@ -439,6 +510,15 @@ export default function App() {
           isDark={isDark}
           onSave={handleSaveSection}
           onClose={() => setEditingSectionId(null)}
+        />
+      )}
+
+      {isShareOpen && (
+        <ShareModal
+          routine={activeRoutine}
+          isDark={isDark}
+          onImportRoutine={handleImportRoutine}
+          onClose={() => setIsShareOpen(false)}
         />
       )}
     </div>
