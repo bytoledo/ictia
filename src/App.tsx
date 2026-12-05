@@ -1,17 +1,446 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Moon, Plus, RotateCcw, Sun, Trash2 } from 'lucide-react';
+import type { SoundTimbre } from './audio/soundBank';
+import { resolveSections } from './core/timeline';
+import type { PieceRoutine, SectionBlock } from './core/types';
+import {
+  DEFAULT_PREFERENCES,
+  deleteRoutine,
+  getPreferences,
+  savePreferences,
+  saveRoutine,
+  seedDemoIfEmpty,
+  type UserPreferences,
+} from './storage/db';
+import {
+  createBlankRoutine,
+  createSectionBlock,
+  DEMO_ROUTINE,
+} from './storage/presets';
+import { BeatDisplay } from './ui/components/BeatDisplay';
+import { SectionEditor } from './ui/components/SectionEditor';
+import { SectionList } from './ui/components/SectionList';
+import { TransportBar } from './ui/components/TransportBar';
+import { useMetronome } from './ui/hooks/useMetronome';
+
 export default function App() {
+  const [routines, setRoutines] = useState<PieceRoutine[]>([DEMO_ROUTINE]);
+  const [activeRoutineId, setActiveRoutineId] = useState<string>(DEMO_ROUTINE.id);
+  const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const [selectedSectionId, setSelectedSectionId] = useState<string>(
+    DEMO_ROUTINE.sections[0].id,
+  );
+  const [loopingSectionId, setLoopingSectionId] = useState<string | null>(null);
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+
+  const metronome = useMetronome();
+
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const [loadedRoutines, loadedPrefs] = await Promise.all([
+        seedDemoIfEmpty(),
+        getPreferences(),
+      ]);
+      if (!mounted) return;
+      setRoutines(loadedRoutines);
+      setPrefs(loadedPrefs);
+      metronome.setVolume(loadedPrefs.volume);
+      metronome.setTimbre(loadedPrefs.timbre);
+
+      const targetId =
+        loadedRoutines.find((r) => r.id === loadedPrefs.activeRoutineId)?.id ??
+        loadedRoutines[0]?.id ??
+        DEMO_ROUTINE.id;
+      setActiveRoutineId(targetId);
+
+      const active = loadedRoutines.find((r) => r.id === targetId);
+      if (active?.sections[0]) {
+        setSelectedSectionId(active.sections[0].id);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [metronome]);
+
+  const activeRoutine = useMemo(
+    () => routines.find((r) => r.id === activeRoutineId) ?? routines[0] ?? DEMO_ROUTINE,
+    [routines, activeRoutineId],
+  );
+
+  const resolvedSections = useMemo(
+    () => resolveSections(activeRoutine.sections),
+    [activeRoutine.sections],
+  );
+
+  const selectedIndex = useMemo(() => {
+    const idx = resolvedSections.findIndex((s) => s.id === selectedSectionId);
+    return idx >= 0 ? idx : 0;
+  }, [resolvedSections, selectedSectionId]);
+
+  const activeFrameSection = useMemo(() => {
+    if (metronome.currentFrame) {
+      return (
+        resolvedSections.find((s) => s.id === metronome.currentFrame?.event.sectionId) ??
+        resolvedSections[selectedIndex]
+      );
+    }
+    return resolvedSections[selectedIndex];
+  }, [metronome.currentFrame, resolvedSections, selectedIndex]);
+
+  const updateRoutine = (next: PieceRoutine) => {
+    const stamped = { ...next, updatedAt: Date.now() };
+    setRoutines((prev) => prev.map((r) => (r.id === stamped.id ? stamped : r)));
+    void saveRoutine(stamped);
+  };
+
+  const updatePrefs = (patch: Partial<UserPreferences>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    void savePreferences(next);
+  };
+
+  const handleTogglePlay = () => {
+    if (metronome.status === 'playing') {
+      metronome.stop();
+      setLoopingSectionId(null);
+      return;
+    }
+    void metronome.start(activeRoutine, {
+      startSectionIndex: selectedIndex,
+      loopSectionIndex: loopingSectionId
+        ? resolvedSections.findIndex((s) => s.id === loopingSectionId)
+        : undefined,
+    });
+  };
+
+  const handlePlayFromSection = (sectionIndex: number) => {
+    const sec = resolvedSections[sectionIndex];
+    if (!sec) return;
+    setSelectedSectionId(sec.id);
+    setLoopingSectionId(null);
+    void metronome.start(activeRoutine, { startSectionIndex: sectionIndex });
+  };
+
+  const handleToggleLoopSection = (sectionIndex: number, sectionId: string) => {
+    if (loopingSectionId === sectionId && metronome.status === 'playing') {
+      metronome.stop();
+      setLoopingSectionId(null);
+      return;
+    }
+    setSelectedSectionId(sectionId);
+    setLoopingSectionId(sectionId);
+    void metronome.start(activeRoutine, { loopSectionIndex: sectionIndex });
+  };
+
+  const handlePrevSection = () => {
+    const nextIdx = Math.max(0, selectedIndex - 1);
+    const sec = resolvedSections[nextIdx];
+    if (!sec) return;
+    setSelectedSectionId(sec.id);
+    if (metronome.status === 'playing') {
+      void metronome.start(activeRoutine, { startSectionIndex: nextIdx });
+    }
+  };
+
+  const handleNextSection = () => {
+    const nextIdx = Math.min(resolvedSections.length - 1, selectedIndex + 1);
+    const sec = resolvedSections[nextIdx];
+    if (!sec) return;
+    setSelectedSectionId(sec.id);
+    if (metronome.status === 'playing') {
+      void metronome.start(activeRoutine, { startSectionIndex: nextIdx });
+    }
+  };
+
+  const handleRestartSection = () => {
+    const currentIdx = metronome.currentFrame
+      ? Math.max(
+          0,
+          resolvedSections.findIndex((s) => s.id === metronome.currentFrame?.event.sectionId),
+        )
+      : selectedIndex;
+    void metronome.start(activeRoutine, {
+      startSectionIndex: currentIdx,
+      loopSectionIndex: loopingSectionId ? currentIdx : undefined,
+    });
+  };
+
+  const handleCreateRoutine = () => {
+    metronome.stop();
+    const created = createBlankRoutine(`Obra ${routines.length + 1}`);
+    setRoutines((prev) => [created, ...prev]);
+    setActiveRoutineId(created.id);
+    setSelectedSectionId(created.sections[0].id);
+    updatePrefs({ activeRoutineId: created.id });
+    void saveRoutine(created);
+  };
+
+  const handleDeleteRoutine = () => {
+    if (routines.length <= 1) return;
+    metronome.stop();
+    const remaining = routines.filter((r) => r.id !== activeRoutine.id);
+    setRoutines(remaining);
+    const nextActive = remaining[0];
+    setActiveRoutineId(nextActive.id);
+    setSelectedSectionId(nextActive.sections[0]?.id ?? '');
+    updatePrefs({ activeRoutineId: nextActive.id });
+    void deleteRoutine(activeRoutine.id);
+  };
+
+  const handleResetDemo = () => {
+    metronome.stop();
+    const freshDemo: PieceRoutine = {
+      ...DEMO_ROUTINE,
+      updatedAt: Date.now(),
+    };
+    setRoutines((prev) => {
+      const exists = prev.some((r) => r.id === freshDemo.id);
+      return exists
+        ? prev.map((r) => (r.id === freshDemo.id ? freshDemo : r))
+        : [freshDemo, ...prev];
+    });
+    setActiveRoutineId(freshDemo.id);
+    setSelectedSectionId(freshDemo.sections[0].id);
+    updatePrefs({ activeRoutineId: freshDemo.id });
+    void saveRoutine(freshDemo);
+  };
+
+  const handleAddSection = () => {
+    const last = activeRoutine.sections[activeRoutine.sections.length - 1];
+    const nextSection = createSectionBlock({
+      name: `Sección ${activeRoutine.sections.length + 1}`,
+      timeSignature: last?.timeSignature,
+      beatUnit: last?.beatUnit,
+      bpm: last?.bpm ?? 100,
+    });
+    updateRoutine({
+      ...activeRoutine,
+      sections: [...activeRoutine.sections, nextSection],
+    });
+    setSelectedSectionId(nextSection.id);
+    setEditingSectionId(nextSection.id);
+  };
+
+  const handleDuplicateSection = (idx: number) => {
+    const source = activeRoutine.sections[idx];
+    if (!source) return;
+    const copy: SectionBlock = {
+      ...source,
+      id: crypto.randomUUID(),
+      name: `${source.name} (copia)`,
+      accentPattern: [...source.accentPattern],
+      ramp: { ...source.ramp },
+    };
+    const nextSections = [...activeRoutine.sections];
+    nextSections.splice(idx + 1, 0, copy);
+    updateRoutine({ ...activeRoutine, sections: nextSections });
+    setSelectedSectionId(copy.id);
+  };
+
+  const handleMoveSection = (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= activeRoutine.sections.length) return;
+    const nextSections = [...activeRoutine.sections];
+    const [moved] = nextSections.splice(fromIdx, 1);
+    nextSections.splice(toIdx, 0, moved);
+    updateRoutine({ ...activeRoutine, sections: nextSections });
+  };
+
+  const handleDeleteSection = (idx: number) => {
+    if (activeRoutine.sections.length <= 1) return;
+    const removed = activeRoutine.sections[idx];
+    const nextSections = activeRoutine.sections.filter((_, i) => i !== idx);
+    updateRoutine({ ...activeRoutine, sections: nextSections });
+    if (removed?.id === selectedSectionId) {
+      setSelectedSectionId(nextSections[Math.max(0, idx - 1)].id);
+    }
+  };
+
+  const handleSaveSection = (updated: SectionBlock) => {
+    const nextSections = activeRoutine.sections.map((s) =>
+      s.id === updated.id ? updated : s,
+    );
+    updateRoutine({ ...activeRoutine, sections: nextSections });
+    setEditingSectionId(null);
+  };
+
+  const isDark = prefs.theme === 'dark';
+  const editingSection = activeRoutine.sections.find((s) => s.id === editingSectionId);
+
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center p-6 text-center bg-zinc-950 text-zinc-50">
-      <div className="max-w-md space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-          Ictia · Metrónomo Estructural
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight">
-          Entorno Base Listo
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Vite + React + TypeScript + Tailwind CSS + PWA + Vitest configurados.
-        </p>
-      </div>
-    </main>
+    <div
+      className={`min-h-dvh transition-colors ${
+        isDark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-100 text-zinc-950'
+      }`}
+    >
+      {/* Top Bar */}
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
+          isDark
+            ? 'bg-zinc-950/85 border-zinc-800'
+            : 'bg-white/85 border-zinc-300'
+        }`}
+      >
+        <div className="mx-auto max-w-6xl px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-base font-black tracking-tight text-amber-400">
+              ICTIA
+            </span>
+            <select
+              aria-label="Seleccionar obra"
+              value={activeRoutine.id}
+              onChange={(e) => {
+                metronome.stop();
+                const nextId = e.target.value;
+                setActiveRoutineId(nextId);
+                updatePrefs({ activeRoutineId: nextId });
+                const found = routines.find((r) => r.id === nextId);
+                if (found?.sections[0]) {
+                  setSelectedSectionId(found.sections[0].id);
+                }
+              }}
+              className={`h-9 max-w-[190px] sm:max-w-xs rounded-xl border px-2.5 text-xs sm:text-sm font-semibold truncate ${
+                isDark
+                  ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                  : 'bg-zinc-50 border-zinc-300 text-zinc-900'
+              }`}
+            >
+              {routines.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCreateRoutine}
+              title="Nueva obra"
+              aria-label="Nueva obra"
+              className={`h-9 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 ${
+                isDark
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100'
+                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-900'
+              }`}
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Obra</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              title="Restaurar obra demo"
+              aria-label="Restaurar obra demo"
+              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
+                isDark
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
+              }`}
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+
+            {routines.length > 1 && (
+              <button
+                type="button"
+                onClick={handleDeleteRoutine}
+                title="Eliminar obra actual"
+                aria-label="Eliminar obra actual"
+                className={`h-9 w-9 rounded-xl inline-flex items-center justify-center hover:text-rose-400 ${
+                  isDark
+                    ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                    : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
+                }`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => updatePrefs({ theme: isDark ? 'light' : 'dark' })}
+              aria-label="Cambiar tema"
+              title="Cambiar tema oscuro/claro"
+              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
+                isDark
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-amber-400'
+                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-900'
+              }`}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Split-View-ready Layout */}
+      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-5 lg:sticky lg:top-16 space-y-3">
+          <BeatDisplay
+            status={metronome.status}
+            frame={metronome.currentFrame}
+            fallbackSection={activeFrameSection}
+            isDark={isDark}
+            onResume={() => void metronome.resume()}
+          />
+
+          <TransportBar
+            status={metronome.status}
+            canNavigatePrev={selectedIndex > 0}
+            canNavigateNext={selectedIndex < resolvedSections.length - 1}
+            countInMeasures={activeRoutine.countInMeasures}
+            timbre={prefs.timbre}
+            volume={prefs.volume}
+            isDark={isDark}
+            onTogglePlay={handleTogglePlay}
+            onPrevSection={handlePrevSection}
+            onNextSection={handleNextSection}
+            onRestartSection={handleRestartSection}
+            onCountInChange={(count) =>
+              updateRoutine({ ...activeRoutine, countInMeasures: count })
+            }
+            onTimbreChange={(timbre: SoundTimbre) => {
+              metronome.setTimbre(timbre);
+              updatePrefs({ timbre });
+            }}
+            onVolumeChange={(volume: number) => {
+              metronome.setVolume(volume);
+              updatePrefs({ volume });
+            }}
+          />
+        </div>
+
+        <div className="lg:col-span-7 space-y-3">
+          <SectionList
+            sections={resolvedSections}
+            selectedSectionId={selectedSectionId}
+            playingSectionId={metronome.currentFrame?.event.sectionId}
+            loopingSectionId={loopingSectionId}
+            isDark={isDark}
+            onSelectSection={setSelectedSectionId}
+            onPlayFromSection={handlePlayFromSection}
+            onToggleLoopSection={handleToggleLoopSection}
+            onEditSection={setEditingSectionId}
+            onDuplicateSection={handleDuplicateSection}
+            onMoveSection={handleMoveSection}
+            onDeleteSection={handleDeleteSection}
+            onAddSection={handleAddSection}
+          />
+        </div>
+      </main>
+
+      {editingSection && (
+        <SectionEditor
+          section={editingSection}
+          isDark={isDark}
+          onSave={handleSaveSection}
+          onClose={() => setEditingSectionId(null)}
+        />
+      )}
+    </div>
   );
 }
