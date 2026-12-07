@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRightToLine, Hand } from 'lucide-react';
 import {
   getBeatsPerMeasure,
@@ -15,6 +15,7 @@ import {
 import type {
   AccentLevel,
   AgogicTerm,
+  BeatDenominator,
   BeatUnit,
   SectionBlock,
   TimeSignature,
@@ -37,6 +38,8 @@ const QUICK_METERS: readonly TimeSignature[] = [
   { numerator: 7, denominator: 8 },
 ];
 
+const DENOMINATORS: readonly BeatDenominator[] = [2, 4, 8, 16];
+
 export function FixedMetronomePanel({
   section,
   isDark,
@@ -44,6 +47,12 @@ export function FixedMetronomePanel({
   onSendToPiece,
 }: FixedMetronomePanelProps) {
   const tapTimesRef = useRef<number[]>([]);
+  const isPresetMeter = QUICK_METERS.some(
+    (ts) =>
+      ts.numerator === section.timeSignature.numerator &&
+      ts.denominator === section.timeSignature.denominator,
+  );
+  const [showCustomMeter, setShowCustomMeter] = useState(!isPresetMeter);
 
   const compound = isCompoundMeter(section.timeSignature);
   const beatsCount = getBeatsPerMeasure(section.timeSignature, section.beatUnit);
@@ -66,13 +75,20 @@ export function FixedMetronomePanel({
   };
 
   const selectMeter = (ts: TimeSignature) => {
-    const nextUnit: BeatUnit = ts.denominator === 8 ? 'eighth' : 'quarter';
+    const safeNum = Math.min(32, Math.max(1, Math.floor(ts.numerator)));
+    const safeTs: TimeSignature = { numerator: safeNum, denominator: ts.denominator };
+    const nextUnit: BeatUnit =
+      safeTs.denominator === 8
+        ? 'eighth'
+        : safeTs.denominator === 2
+          ? 'half'
+          : 'quarter';
     onChange({
       ...section,
-      timeSignature: ts,
+      timeSignature: safeTs,
       beatUnit: nextUnit,
       accentPattern:
-        ts.numerator === 1 ? [1] : getDefaultAccentPattern(ts, nextUnit),
+        safeTs.numerator === 1 ? [1] : getDefaultAccentPattern(safeTs, nextUnit),
     });
   };
 
@@ -259,7 +275,10 @@ export function FixedMetronomePanel({
               <button
                 key={label}
                 type="button"
-                onClick={() => selectMeter(ts)}
+                onClick={() => {
+                  setShowCustomMeter(false);
+                  selectMeter(ts);
+                }}
                 className={`h-9 px-3 rounded-xl text-xs font-bold tabular-nums transition ${
                   active ? 'bg-amber-400 text-zinc-950' : chipBg
                 }`}
@@ -268,7 +287,56 @@ export function FixedMetronomePanel({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setShowCustomMeter((prev) => !prev)}
+            className={`h-9 px-3 rounded-xl text-xs font-bold transition ${
+              !isPresetMeter || showCustomMeter
+                ? 'bg-amber-400 text-zinc-950'
+                : chipBg
+            }`}
+          >
+            Otro
+          </button>
         </div>
+
+        {(showCustomMeter || !isPresetMeter) && (
+          <div className="flex items-center gap-2 pt-1">
+            <span className={`text-xs ${mutedText}`}>Compás manual:</span>
+            <input
+              type="number"
+              min={1}
+              max={32}
+              aria-label="Numerador manual"
+              value={section.timeSignature.numerator}
+              onChange={(e) =>
+                selectMeter({
+                  numerator: Number(e.target.value) || 1,
+                  denominator: section.timeSignature.denominator,
+                })
+              }
+              className={`w-16 h-9 rounded-xl border px-2 text-center text-sm font-bold tabular-nums ${inputBg}`}
+            />
+            <span className="font-bold">/</span>
+            <select
+              aria-label="Denominador manual"
+              value={section.timeSignature.denominator}
+              onChange={(e) =>
+                selectMeter({
+                  numerator: section.timeSignature.numerator,
+                  denominator: Number(e.target.value) as BeatDenominator,
+                })
+              }
+              className={`h-9 rounded-xl border px-2.5 text-sm font-bold tabular-nums ${inputBg}`}
+            >
+              {DENOMINATORS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Interactive Beat Accents */}

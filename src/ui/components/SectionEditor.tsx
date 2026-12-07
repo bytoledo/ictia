@@ -43,7 +43,7 @@ export function SectionEditor({
   const presets = getAccentPresets(draft.timeSignature, draft.beatUnit);
 
   const updateTimeSignature = (numerator: number, denominator: BeatDenominator) => {
-    const safeNum = Math.min(16, Math.max(1, numerator));
+    const safeNum = Math.min(32, Math.max(1, numerator));
     const ts = { numerator: safeNum, denominator };
     const nextUnit: BeatUnit =
       denominator === 8 ? 'eighth' : denominator === 2 ? 'half' : 'quarter';
@@ -158,7 +158,7 @@ export function SectionEditor({
             <input
               type="number"
               min={1}
-              max={16}
+              max={32}
               aria-label="Numerador"
               value={draft.timeSignature.numerator}
               onChange={(e) =>
