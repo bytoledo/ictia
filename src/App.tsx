@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import type { SoundTimbre } from './audio/soundBank';
 import { decodeRoutineFromHash } from './core/serialization';
@@ -551,21 +552,36 @@ export default function App() {
       <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 pb-24 lg:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Stand / Atril Column */}
         <div
-          className={`lg:col-span-5 lg:sticky lg:top-16 space-y-3 ${
-            mobileTab === 'stand' ? 'block' : 'hidden lg:block'
+          className={`lg:col-span-5 lg:sticky lg:top-16 ${
+            mobileTab === 'stand'
+              ? 'min-h-[calc(100dvh-9.5rem)] lg:min-h-0 flex flex-col justify-between gap-4'
+              : 'hidden lg:flex lg:flex-col lg:gap-3'
           }`}
         >
-          {!isFixedMode && (
+          {!isFixedMode ? (
             <button
               type="button"
               onClick={() => setMobileTab('structure')}
-              className={`lg:hidden w-full rounded-xl border px-3 py-2 flex items-center justify-between text-xs ${cardBg}`}
+              className={`lg:hidden w-full px-1 py-1.5 flex items-center justify-between text-xs ${
+                isDark ? 'text-zinc-400' : 'text-zinc-600'
+              }`}
             >
               <span className="font-semibold truncate">{activeRoutine.title}</span>
               <span className="text-amber-400 font-bold shrink-0">
                 Cambiar obra →
               </span>
             </button>
+          ) : (
+            <div className="lg:hidden px-1 py-1.5 text-xs font-semibold text-zinc-400 flex items-center justify-between">
+              <span>Modo Pulso Fijo</span>
+              <button
+                type="button"
+                onClick={() => setMobileTab('structure')}
+                className="text-amber-400 font-bold"
+              >
+                Ajustar tempo →
+              </button>
+            </div>
           )}
 
           <BeatDisplay
@@ -647,6 +663,80 @@ export default function App() {
           )}
 
           <div className={mobileTab === 'studio' ? 'block space-y-3' : 'hidden lg:block space-y-3'}>
+            {/* Mobile Sound & Count-in Card */}
+            <section
+              aria-label="Sonido y cuenta previa"
+              className={`lg:hidden rounded-2xl border p-4 space-y-3 ${cardBg}`}
+            >
+              <h2 className="text-sm font-bold uppercase tracking-wider text-amber-500">
+                Sonido y Cuenta
+              </h2>
+
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium">Timbre</span>
+                <select
+                  aria-label="Timbre en estudio"
+                  value={prefs.timbre}
+                  onChange={(e) => {
+                    const timbre = e.target.value as SoundTimbre;
+                    metronome.setTimbre(timbre);
+                    updatePrefs({ timbre });
+                  }}
+                  className={`h-9 rounded-xl border px-3 text-xs font-semibold ${selectBg}`}
+                >
+                  <option value="mechanical">Mecánico</option>
+                  <option value="woodblock">Madera</option>
+                  <option value="soft">Fieltro</option>
+                  <option value="digital">Digital</option>
+                </select>
+              </div>
+
+              {!isFixedMode && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-medium">Cuenta previa</span>
+                  <div className="flex items-center gap-1.5">
+                    {[0, 1, 2].map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() =>
+                          updateRoutine({ ...activeRoutine, countInMeasures: count })
+                        }
+                        className={`h-9 w-9 rounded-xl font-bold transition ${
+                          activeRoutine.countInMeasures === count
+                            ? 'bg-amber-400 text-zinc-950'
+                            : chipBg
+                        }`}
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium inline-flex items-center gap-1.5">
+                  <Volume2 className="h-4 w-4 text-amber-500" />
+                  Volumen
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={prefs.volume}
+                  onChange={(e) => {
+                    const volume = Number(e.target.value);
+                    metronome.setVolume(volume);
+                    updatePrefs({ volume });
+                  }}
+                  aria-label="Volumen en estudio"
+                  className="w-40 accent-amber-400"
+                />
+              </label>
+            </section>
+
             {!isFixedMode && (
               <PracticeTools
                 sections={resolvedSections}

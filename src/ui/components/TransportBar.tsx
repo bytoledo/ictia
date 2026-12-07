@@ -37,8 +37,8 @@ export function TransportBar({
 }: TransportBarProps) {
   const isPlaying = status === 'playing';
   const cardBg = isDark
-    ? 'bg-zinc-900/90 border-zinc-800 text-zinc-100'
-    : 'bg-white border-zinc-300 text-zinc-900 shadow-sm';
+    ? 'lg:bg-zinc-900/90 lg:border-zinc-800 text-zinc-100'
+    : 'lg:bg-white lg:border-zinc-300 text-zinc-900 lg:shadow-sm';
   const btnSecondary = isDark
     ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 disabled:opacity-35'
     : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-900 disabled:opacity-35';
@@ -49,7 +49,7 @@ export function TransportBar({
   return (
     <section
       aria-label="Controles de transporte"
-      className={`rounded-2xl border p-3 sm:p-4 space-y-3 ${cardBg}`}
+      className={`rounded-2xl lg:border p-1 lg:p-4 space-y-3 ${cardBg}`}
     >
       {/* Primary large touch buttons for Split View */}
       <div className="grid grid-cols-5 gap-2">
@@ -109,8 +109,8 @@ export function TransportBar({
         </button>
       </div>
 
-      {/* Compact audio & count-in bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      {/* Compact audio & count-in bar (desktop/tablet; on mobile lives in Studio tab) */}
+      <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5">
           <span className={isDark ? 'text-zinc-400' : 'text-zinc-600'}>Cuenta:</span>
           {[0, 1, 2].map((count) => (
