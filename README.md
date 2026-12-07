@@ -2,15 +2,15 @@
 
 # ICTIA
 
-**Deterministic Structural Metronome & Measure-Block Sequencer**
+**Deterministic Structural & Fixed-Pulse Metronome PWA**
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat&logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Web Audio API](https://img.shields.io/badge/Web%20Audio%20API-Zero--Jitter-000000?style=flat)
 ![PWA](https://img.shields.io/badge/PWA-Offline%20First-5A0FC8?style=flat&logo=pwa&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-14%20Unit%20Tests-6E9F18?style=flat&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-15%20Unit%20Tests-6E9F18?style=flat&logo=vitest&logoColor=white)
 
-Cross-platform offline-first structural metronome and measure-block sequencer engineered around a **Web Worker** lookahead scheduler and procedural **Web Audio API** synthesis.
+Cross-platform offline-first structural and classic metronome engineered around a **Web Worker** lookahead scheduler, preloaded acoustic **WAV** samples + procedural **Web Audio API** synthesis, a **60fps Conducting Arc**, and compact **QR** routine sharing.
 
 [Live Demo](https://bytoledo.github.io/ictia/) • [Features](#features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [Documentation](#documentation)
 
@@ -22,16 +22,17 @@ Cross-platform offline-first structural metronome and measure-block sequencer en
 
 * **Zero-Jitter Audio Engine (`src/audio/`):**
   * Dedicated **Web Worker** driving a `100 ms` lookahead scheduler (`25 ms` tick) locked directly to hardware `AudioContext.currentTime`.
-  * Procedural in-memory sound synthesis (`woodblock`, `digital`, `soft`) built with oscillators and exponential gain envelopes—zero external audio files or decoding latency.
-* **Pure Domain Core (`src/core/`):**
-  * Chained measure-block sequencing (`m. 1–8`, `m. 9–12`) with independent tempo, meter, and subdivision profiles per block.
-  * Compound and irregular time signature presets (`5/4`, `7/8`, `6/8` in eighth-note or dotted-quarter pulse).
-  * Pulse-by-pulse linear tempo interpolation for smooth *accelerando* and *ritardando* transitions, automated **Speed Trainer** loop stepping, and **Gap Click** muting.
-* **Offline Persistence & Serialization (`src/storage/`):**
+  * Hybrid **acoustic WAV + procedural DSP** sound bank: preloaded 16-bit 44.1 kHz mono PCM samples (`Mecánico` bell + pendulum strike, `Madera` woodblock) precached offline by the Service Worker, plus procedural `Fieltro` and `Digital` timbres and instant synthesis fallback.
+  * Synchronous iOS/iPadOS Safari `AudioContext` unlock and `navigator.audioSession.type = 'playback'` support.
+* **Dual Mode (`Estructural` | `Pulso Fijo`):**
+  * **Structural Sequencer (`src/core/`):** Chained measure-block sequencing (`m. 1–8`, `m. 9–12`) with independent tempo, meter (`1–32` numerator), agogic markings (*Largo*–*Presto*), compound/irregular presets (`5/4`, `7/8`, `6/8` in eighth-note or dotted-quarter pulse), pulse-by-pulse linear *accelerando* / *ritardando* ramps, **Speed Trainer**, and **Gap Click**.
+  * **Fixed Pulse (`FixedMetronomePanel`):** Live BPM, meter (`1–32`), accent, and **Tap Tempo** updates applied seamlessly on the next measure without stopping playback, plus one-tap export into a structural piece.
+* **Offline Persistence & Compact QR Sharing (`src/storage/` & `src/core/serialization.ts`):**
   * Local routine storage backed by **IndexedDB** with schema-validated `.json` export/import.
-  * Serverless, UTF-8-safe **Base64URL** hash sharing (`#r=...`) for instant routine transfer via link.
+  * Compact `v2` tuple wire format + **`lz-string`** compression (`#r=...`) for low-density **QR codes** (`qrcode`), in-app camera/image QR scanning (`jsQR`), and an editable **"Save Piece"** confirmation dialog.
 * **Cross-Platform Stand UX (`src/ui/`):**
-  * High-contrast responsive layout adapted for desktop, mobile, and tablet Split View.
+  * **60fps Conducting Arc** (`requestAnimationFrame` SVG Bezier pendulum) synced to beat duration and accent color.
+  * Clean 3-tab mobile layout (`Atril` / `Obra` / `Estudio`) with safe-area support, plus 2-column desktop/tablet **Split View** layout.
   * Automatic **Screen Wake Lock** during active playback and **Bluetooth pedal** keyboard shortcuts (`Space`/`Enter`, `←`/`→`, `PgUp`/`PgDn`, `R`).
 
 ---
@@ -46,17 +47,17 @@ flowchart TD
 
     subgraph Audio["Audio Layer (src/audio/)"]
         SCH["100ms Lookahead Scheduler"]
-        SYN["Procedural Oscillator + Envelope Synth"]
+        SYN["Acoustic WAV Buffers + Procedural DSP"]
         CTX["Web Audio API (AudioContext.currentTime)"]
     end
 
     subgraph Core["Domain & Persistence (src/core/ & src/storage/)"]
         SEQ["Pure TS Measure-Block Timeline"]
-        IDB["IndexedDB + JSON / Base64URL (#r=...)"]
+        IDB["IndexedDB + JSON / LZ-String QR (#r=...)"]
     end
 
     subgraph UI["Presentation Layer (React + Tailwind)"]
-        VIEW["High-Contrast Stand UI + Split View"]
+        VIEW["60fps Conducting Arc + Mobile/Split View UI"]
         INP["Touch Controls + Bluetooth Pedal Shortcuts"]
     end
 
@@ -98,7 +99,7 @@ npm install
 3. **Run verification & development server**
 
 ```bash
-npm test      # 14 deterministic Vitest unit tests (timeline, ramps, serialization)
+npm test      # 15 deterministic Vitest unit tests (timeline, ramps, QR/JSON serialization)
 npm run lint  # ESLint static checks
 npm run dev   # Start local Vite dev server
 ```
@@ -117,5 +118,5 @@ BASE_PATH=/ictia/ npm run build  # Subpath build for GitHub Pages
 | Document | Scope |
 | :--- | :--- |
 | [Executive Summary](docs/resumen-ejecutivo.md) | Problem statement, offline PWA rationale, and core capabilities. |
-| [Architecture & Specification](docs/arquitectura-y-especificacion.md) | Web Worker timing model, procedural DSP graph, and domain schema. |
+| [Architecture & Specification](docs/arquitectura-y-especificacion.md) | Web Worker timing model, DSP graph, and domain schema. |
 | [Development Plan](docs/plan-de-desarrollo.md) | Milestones, testing strategy, and deployment pipeline. |
