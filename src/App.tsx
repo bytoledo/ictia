@@ -795,9 +795,9 @@ export default function App() {
               </div>
             </div>
 
-            <footer className="px-1 pt-1 pb-2 text-[11px] opacity-60 flex flex-wrap items-center justify-between gap-2">
+            <footer className="px-1 pt-1 pb-2 text-[11px] opacity-60 text-center lg:text-left">
               <span>
-                Ictia · Por{' '}
+                ICTIA - Por{' '}
                 <a
                   href="https://github.com/bytoledo/ictia"
                   target="_blank"
@@ -807,7 +807,6 @@ export default function App() {
                   Enrique Toledo (@bytoledo)
                 </a>
               </span>
-              <span>Web Audio API · Offline PWA</span>
             </footer>
           </div>
         </div>
