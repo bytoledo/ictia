@@ -135,9 +135,9 @@ export function TransportBar({
           onChange={(e) => onTimbreChange(e.target.value as SoundTimbre)}
           className={`h-8 rounded-lg border px-2 text-xs font-medium ${inputBg}`}
         >
-          <option value="mechanical">Mecánico (Campana)</option>
+          <option value="mechanical">Mecánico</option>
           <option value="woodblock">Madera</option>
-          <option value="soft">Fieltro (Suave)</option>
+          <option value="soft">Fieltro</option>
           <option value="digital">Digital</option>
         </select>
 
