@@ -549,12 +549,12 @@ export default function App() {
       </header>
 
       {/* Main Content: Single focused view on mobile (< lg), 2-column Split View on desktop/tablet */}
-      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 pb-24 lg:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Stand / Atril Column */}
         <div
           className={`lg:col-span-5 lg:sticky lg:top-16 ${
             mobileTab === 'stand'
-              ? 'min-h-[calc(100dvh-9.5rem)] lg:min-h-0 flex flex-col justify-between gap-4'
+              ? 'min-h-[calc(100dvh-13.5rem)] lg:min-h-0 flex flex-col justify-between gap-4 pb-2 lg:pb-0'
               : 'hidden lg:flex lg:flex-col lg:gap-3'
           }`}
         >
