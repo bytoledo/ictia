@@ -21,7 +21,7 @@ export interface UserPreferences {
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'dark',
-  timbre: 'woodblock',
+  timbre: 'mechanical',
   volume: 0.85,
   activeRoutineId: DEMO_ROUTINE.id,
   mode: 'structural',

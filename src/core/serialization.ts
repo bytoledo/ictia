@@ -1,3 +1,7 @@
+import {
+  compressToEncodedURIComponent,
+  decompressFromEncodedURIComponent,
+} from 'lz-string';
 import { getBeatsPerMeasure, normalizeAccentPattern } from './accents';
 import { clampBpm } from './agogic';
 import type { BeatDenominator, BeatUnit, PieceRoutine, SectionBlock } from './types';
@@ -144,14 +148,6 @@ export function importRoutineFromJson(json: string): PieceRoutine {
   return validateRoutine(parsed);
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 function fromBase64Url(str: string): Uint8Array {
   const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
   const binary = atob(padded);
@@ -164,8 +160,7 @@ function fromBase64Url(str: string): Uint8Array {
 
 export function encodeRoutineToHash(routine: PieceRoutine): string {
   const json = JSON.stringify(routine);
-  const bytes = new TextEncoder().encode(json);
-  return `#r=${toBase64Url(bytes)}`;
+  return `#r=${compressToEncodedURIComponent(json)}`;
 }
 
 export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
@@ -175,9 +170,41 @@ export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
   if (!payload) return null;
 
   try {
+    const decompressed = decompressFromEncodedURIComponent(payload);
+    if (decompressed) {
+      return importRoutineFromJson(decompressed);
+    }
+  } catch {
+    // Fallback to legacy Base64URL
+  }
+
+  try {
     const bytes = fromBase64Url(payload);
     const json = new TextDecoder().decode(bytes);
     return importRoutineFromJson(json);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decodes a routine from a scanned QR payload (full URL, #r=... hash, or raw JSON).
+ */
+export function decodeRoutineFromInput(rawText: string): PieceRoutine | null {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  const hashIndex = trimmed.indexOf('#r=');
+  if (hashIndex >= 0) {
+    return decodeRoutineFromHash(trimmed.slice(hashIndex));
+  }
+
+  if (trimmed.startsWith('r=')) {
+    return decodeRoutineFromHash(`#${trimmed}`);
+  }
+
+  try {
+    return importRoutineFromJson(trimmed);
   } catch {
     return null;
   }

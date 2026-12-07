@@ -28,7 +28,7 @@ export class AudioEngine {
 
   private status: AudioEngineStatus = 'idle';
   private volume = 0.85;
-  private timbre: SoundTimbre = 'woodblock';
+  private timbre: SoundTimbre = 'mechanical';
 
   private activeRoutine: PieceRoutine | null = null;
   private events: TimelineBeatEvent[] = [];

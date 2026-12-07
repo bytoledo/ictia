@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Moon, Plus, RotateCcw, Share2, Sun, Trash2 } from 'lucide-react';
+import {
+  ListMusic,
+  Moon,
+  Music2,
+  Plus,
+  QrCode,
+  RotateCcw,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import type { SoundTimbre } from './audio/soundBank';
 import { decodeRoutineFromHash } from './core/serialization';
 import { resolveSections } from './core/timeline';
@@ -21,6 +31,7 @@ import {
 } from './storage/presets';
 import { BeatDisplay } from './ui/components/BeatDisplay';
 import { FixedMetronomePanel } from './ui/components/FixedMetronomePanel';
+import { ImportConfirmModal } from './ui/components/ImportConfirmModal';
 import { PracticeTools } from './ui/components/PracticeTools';
 import { SectionEditor } from './ui/components/SectionEditor';
 import { SectionList } from './ui/components/SectionList';
@@ -29,6 +40,8 @@ import { TransportBar } from './ui/components/TransportBar';
 import { useMetronome } from './ui/hooks/useMetronome';
 import { useShortcuts } from './ui/hooks/useShortcuts';
 import { useWakeLock } from './ui/hooks/useWakeLock';
+
+type MobileTab = 'stand' | 'structure' | 'studio';
 
 export default function App() {
   const [routines, setRoutines] = useState<PieceRoutine[]>([DEMO_ROUTINE]);
@@ -40,6 +53,8 @@ export default function App() {
   const [loopingSectionId, setLoopingSectionId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<PieceRoutine | null>(null);
+  const [mobileTab, setMobileTab] = useState<MobileTab>('stand');
 
   const metronome = useMetronome();
 
@@ -53,21 +68,13 @@ export default function App() {
       if (!mounted) return;
 
       const sharedFromHash = decodeRoutineFromHash(window.location.hash);
-      let finalRoutines = loadedRoutines;
-      let targetId =
+      const targetId =
         loadedRoutines.find((r) => r.id === loadedPrefs.activeRoutineId)?.id ??
         loadedRoutines[0]?.id ??
         DEMO_ROUTINE.id;
 
       if (sharedFromHash) {
-        const imported: PieceRoutine = {
-          ...sharedFromHash,
-          id: crypto.randomUUID(),
-          updatedAt: Date.now(),
-        };
-        finalRoutines = [imported, ...loadedRoutines];
-        targetId = imported.id;
-        void saveRoutine(imported);
+        setPendingImport(sharedFromHash);
         window.history.replaceState(
           null,
           '',
@@ -75,13 +82,13 @@ export default function App() {
         );
       }
 
-      setRoutines(finalRoutines);
+      setRoutines(loadedRoutines);
       setPrefs(loadedPrefs);
       metronome.setVolume(loadedPrefs.volume);
       metronome.setTimbre(loadedPrefs.timbre);
       setActiveRoutineId(targetId);
 
-      const active = finalRoutines.find((r) => r.id === targetId);
+      const active = loadedRoutines.find((r) => r.id === targetId);
       if (active?.sections[0]) {
         setSelectedSectionId(active.sections[0].id);
       }
@@ -216,6 +223,7 @@ export default function App() {
     });
     setSelectedSectionId(newSec.id);
     updatePrefs({ mode: 'structural' });
+    setMobileTab('structure');
   };
 
   const handlePlayFromSection = (sectionIndex: number) => {
@@ -378,17 +386,78 @@ export default function App() {
     onPrevSection: handlePrevSection,
     onNextSection: handleNextSection,
     onRestartSection: handleRestartSection,
-    disabled: Boolean(editingSection) || isShareOpen,
+    disabled: Boolean(editingSection) || isShareOpen || Boolean(pendingImport),
   });
 
-  const handleImportRoutine = (imported: PieceRoutine) => {
+  const handleConfirmImport = (imported: PieceRoutine) => {
     metronome.stop();
     setRoutines((prev) => [imported, ...prev]);
     setActiveRoutineId(imported.id);
     setSelectedSectionId(imported.sections[0]?.id ?? '');
-    updatePrefs({ activeRoutineId: imported.id });
+    updatePrefs({ activeRoutineId: imported.id, mode: 'structural' });
     void saveRoutine(imported);
+    setPendingImport(null);
+    setMobileTab('structure');
   };
+
+  const cardBg = isDark
+    ? 'bg-zinc-900/90 border-zinc-800 text-zinc-100'
+    : 'bg-white border-zinc-300 text-zinc-900 shadow-sm';
+  const chipBg = isDark
+    ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+    : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-900';
+  const selectBg = isDark
+    ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+    : 'bg-zinc-50 border-zinc-300 text-zinc-900';
+
+  const pieceBar = (
+    <div className={`rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 ${cardBg}`}>
+      <select
+        aria-label="Seleccionar obra"
+        value={activeRoutine.id}
+        onChange={(e) => {
+          metronome.stop();
+          const nextId = e.target.value;
+          setActiveRoutineId(nextId);
+          updatePrefs({ activeRoutineId: nextId });
+          const found = routines.find((r) => r.id === nextId);
+          if (found?.sections[0]) {
+            setSelectedSectionId(found.sections[0].id);
+          }
+        }}
+        className={`flex-1 min-w-[140px] h-10 rounded-xl border px-3 text-xs sm:text-sm font-semibold truncate ${selectBg}`}
+      >
+        {routines.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.title}
+          </option>
+        ))}
+      </select>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={handleCreateRoutine}
+          className={`h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 ${chipBg}`}
+        >
+          <Plus className="h-4 w-4" />
+          <span>Nueva obra</span>
+        </button>
+
+        {routines.length > 1 && (
+          <button
+            type="button"
+            onClick={handleDeleteRoutine}
+            title="Eliminar obra actual"
+            aria-label="Eliminar obra actual"
+            className={`h-10 w-10 rounded-xl inline-flex items-center justify-center hover:text-rose-400 ${chipBg}`}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -396,16 +465,14 @@ export default function App() {
         isDark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-100 text-zinc-950'
       }`}
     >
-      {/* Top Bar */}
+      {/* Clean 1-line Header */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur-md ${
-          isDark
-            ? 'bg-zinc-950/85 border-zinc-800'
-            : 'bg-white/85 border-zinc-300'
+          isDark ? 'bg-zinc-950/85 border-zinc-800' : 'bg-white/85 border-zinc-300'
         }`}
       >
-        <div className="mx-auto max-w-6xl px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="mx-auto max-w-6xl px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-base font-black tracking-tight text-amber-400">
               ICTIA
             </span>
@@ -449,115 +516,58 @@ export default function App() {
                 Pulso Fijo
               </button>
             </div>
-            {!isFixedMode && (
-              <select
-                aria-label="Seleccionar obra"
-                value={activeRoutine.id}
-                onChange={(e) => {
-                  metronome.stop();
-                  const nextId = e.target.value;
-                  setActiveRoutineId(nextId);
-                  updatePrefs({ activeRoutineId: nextId });
-                  const found = routines.find((r) => r.id === nextId);
-                  if (found?.sections[0]) {
-                    setSelectedSectionId(found.sections[0].id);
-                  }
-                }}
-                className={`h-9 max-w-[140px] sm:max-w-xs rounded-xl border px-2.5 text-xs sm:text-sm font-semibold truncate ${
-                  isDark
-                    ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
-                    : 'bg-zinc-50 border-zinc-300 text-zinc-900'
-                }`}
-              >
-                {routines.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={handleCreateRoutine}
-              title="Nueva obra"
-              aria-label="Nueva obra"
-              className={`h-9 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 ${
-                isDark
-                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100'
-                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-900'
-              }`}
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Obra</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              title="Restaurar obra demo"
-              aria-label="Restaurar obra demo"
-              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
-                isDark
-                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
-              }`}
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setIsShareOpen(true)}
-              title="Compartir o importar rutina"
-              aria-label="Compartir o importar rutina"
-              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
-                isDark
-                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
-              }`}
+              title="Compartir o importar por QR / JSON"
+              aria-label="Compartir o importar por QR"
+              className={`h-9 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold ${chipBg}`}
             >
-              <Share2 className="h-4 w-4" />
+              <QrCode className="h-4 w-4 text-amber-400" />
+              <span className="hidden sm:inline">QR / Compartir</span>
             </button>
-
-            {routines.length > 1 && (
-              <button
-                type="button"
-                onClick={handleDeleteRoutine}
-                title="Eliminar obra actual"
-                aria-label="Eliminar obra actual"
-                className={`h-9 w-9 rounded-xl inline-flex items-center justify-center hover:text-rose-400 ${
-                  isDark
-                    ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                    : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-800'
-                }`}
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
 
             <button
               type="button"
               onClick={() => updatePrefs({ theme: isDark ? 'light' : 'dark' })}
               aria-label="Cambiar tema"
               title="Cambiar tema oscuro/claro"
-              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${
-                isDark
-                  ? 'bg-zinc-800 hover:bg-zinc-700 text-amber-400'
-                  : 'bg-zinc-200 hover:bg-zinc-300 text-zinc-900'
-              }`}
+              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center ${chipBg}`}
             >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {isDark ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Split-View-ready Layout */}
-      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-5 lg:sticky lg:top-16 space-y-3">
+      {/* Main Content: Single focused view on mobile (< lg), 2-column Split View on desktop/tablet */}
+      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 pb-24 lg:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Stand / Atril Column */}
+        <div
+          className={`lg:col-span-5 lg:sticky lg:top-16 space-y-3 ${
+            mobileTab === 'stand' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {!isFixedMode && (
+            <button
+              type="button"
+              onClick={() => setMobileTab('structure')}
+              className={`lg:hidden w-full rounded-xl border px-3 py-2 flex items-center justify-between text-xs ${cardBg}`}
+            >
+              <span className="font-semibold truncate">{activeRoutine.title}</span>
+              <span className="text-amber-400 font-bold shrink-0">
+                Cambiar obra →
+              </span>
+            </button>
+          )}
+
           <BeatDisplay
             status={metronome.status}
             frame={metronome.currentFrame}
@@ -569,7 +579,9 @@ export default function App() {
           <TransportBar
             status={metronome.status}
             canNavigatePrev={!isFixedMode && selectedIndex > 0}
-            canNavigateNext={!isFixedMode && selectedIndex < resolvedSections.length - 1}
+            canNavigateNext={
+              !isFixedMode && selectedIndex < resolvedSections.length - 1
+            }
             countInMeasures={isFixedMode ? 0 : activeRoutine.countInMeasures}
             timbre={prefs.timbre}
             volume={prefs.volume}
@@ -594,16 +606,28 @@ export default function App() {
           />
         </div>
 
-        <div className="lg:col-span-7 space-y-3">
+        {/* Structure / Fixed Pulse + Studio Column */}
+        <div
+          className={`lg:col-span-7 space-y-3 ${
+            mobileTab !== 'stand' ? 'block' : 'hidden lg:block'
+          }`}
+        >
           {isFixedMode ? (
-            <FixedMetronomePanel
-              section={prefs.fixedSection}
-              isDark={isDark}
-              onChange={handleFixedSectionChange}
-              onSendToPiece={handleSendFixedToPiece}
-            />
+            <div className={mobileTab === 'structure' ? 'block' : 'hidden lg:block'}>
+              <FixedMetronomePanel
+                section={prefs.fixedSection}
+                isDark={isDark}
+                onChange={handleFixedSectionChange}
+                onSendToPiece={handleSendFixedToPiece}
+              />
+            </div>
           ) : (
-            <>
+            <div
+              className={`space-y-3 ${
+                mobileTab === 'structure' ? 'block' : 'hidden lg:block'
+              }`}
+            >
+              {pieceBar}
               <SectionList
                 sections={resolvedSections}
                 selectedSectionId={selectedSectionId}
@@ -619,7 +643,11 @@ export default function App() {
                 onDeleteSection={handleDeleteSection}
                 onAddSection={handleAddSection}
               />
+            </div>
+          )}
 
+          <div className={mobileTab === 'studio' ? 'block space-y-3' : 'hidden lg:block space-y-3'}>
+            {!isFixedMode && (
               <PracticeTools
                 sections={resolvedSections}
                 speedTrainer={activeRoutine.speedTrainer}
@@ -632,10 +660,91 @@ export default function App() {
                   updateRoutine({ ...activeRoutine, gapClick })
                 }
               />
-            </>
-          )}
+            )}
+
+            <div className={`rounded-2xl border p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 ${cardBg}`}>
+              <span className="text-xs font-medium opacity-80">
+                Respaldo, clases por QR y demo inicial
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsShareOpen(true)}
+                  className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${chipBg}`}
+                >
+                  <QrCode className="h-3.5 w-3.5 text-amber-400" />
+                  QR / Importar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${chipBg}`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Restaurar demo
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navegación móvil"
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-[env(safe-area-inset-bottom)] ${
+          isDark
+            ? 'bg-zinc-950/90 border-zinc-800'
+            : 'bg-white/90 border-zinc-300'
+        }`}
+      >
+        <div className="grid grid-cols-3 h-15">
+          <button
+            type="button"
+            onClick={() => setMobileTab('stand')}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
+              mobileTab === 'stand'
+                ? 'text-amber-400'
+                : isDark
+                  ? 'text-zinc-400'
+                  : 'text-zinc-600'
+            }`}
+          >
+            <Music2 className="h-5 w-5" />
+            <span>Atril</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileTab('structure')}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
+              mobileTab === 'structure'
+                ? 'text-amber-400'
+                : isDark
+                  ? 'text-zinc-400'
+                  : 'text-zinc-600'
+            }`}
+          >
+            <ListMusic className="h-5 w-5" />
+            <span>{isFixedMode ? 'Pulso' : 'Obra'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileTab('studio')}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
+              mobileTab === 'studio'
+                ? 'text-amber-400'
+                : isDark
+                  ? 'text-zinc-400'
+                  : 'text-zinc-600'
+            }`}
+          >
+            <SlidersHorizontal className="h-5 w-5" />
+            <span>Estudio</span>
+          </button>
+        </div>
+      </nav>
 
       {editingSection && (
         <SectionEditor
@@ -650,8 +759,20 @@ export default function App() {
         <ShareModal
           routine={activeRoutine}
           isDark={isDark}
-          onImportRoutine={handleImportRoutine}
+          onRoutineReceived={(received) => {
+            setIsShareOpen(false);
+            setPendingImport(received);
+          }}
           onClose={() => setIsShareOpen(false)}
+        />
+      )}
+
+      {pendingImport && (
+        <ImportConfirmModal
+          routine={pendingImport}
+          isDark={isDark}
+          onConfirm={handleConfirmImport}
+          onCancel={() => setPendingImport(null)}
         />
       )}
     </div>

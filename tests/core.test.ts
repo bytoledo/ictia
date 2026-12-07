@@ -8,6 +8,7 @@ import {
 import { clampBpm, getAgogicForBpm, getDefaultBpmForAgogic } from '../src/core/agogic';
 import {
   decodeRoutineFromHash,
+  decodeRoutineFromInput,
   encodeRoutineToHash,
   exportRoutineToJson,
   importRoutineFromJson,
@@ -203,6 +204,15 @@ describe('serialization (.json & URL hash)', () => {
     expect(hash.startsWith('#r=')).toBe(true);
     const decoded = decodeRoutineFromHash(hash);
     expect(decoded).toEqual(routine);
+  });
+
+  it('decodes full URLs and raw JSON from QR scans', () => {
+    const routine = makeSampleRoutine();
+    const hash = encodeRoutineToHash(routine);
+    const fullUrl = `https://bytoledo.github.io/ictia/${hash}`;
+    expect(decodeRoutineFromInput(fullUrl)).toEqual(routine);
+    expect(decodeRoutineFromInput(exportRoutineToJson(routine))).toEqual(routine);
+    expect(decodeRoutineFromInput('invalid')).toBeNull();
   });
 
   it('rejects malformed JSON or empty sections', () => {
