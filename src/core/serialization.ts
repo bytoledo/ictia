@@ -2,20 +2,9 @@ import {
   compressToEncodedURIComponent,
   decompressFromEncodedURIComponent,
 } from 'lz-string';
-import {
-  getBeatsPerMeasure,
-  getDefaultAccentPattern,
-  getDefaultBeatUnit,
-  normalizeAccentPattern,
-} from './accents';
+import { getBeatsPerMeasure, normalizeAccentPattern } from './accents';
 import { clampBpm, getAgogicForBpm } from './agogic';
-import type {
-  AccentLevel,
-  BeatDenominator,
-  BeatUnit,
-  PieceRoutine,
-  SectionBlock,
-} from './types';
+import type { AccentLevel, BeatDenominator, BeatUnit, PieceRoutine, SectionBlock } from './types';
 
 const VALID_DENOMINATORS = new Set<BeatDenominator>([2, 4, 8, 16]);
 const VALID_BEAT_UNITS = new Set<BeatUnit>(['quarter', 'dotted-quarter', 'eighth', 'half']);
@@ -169,148 +158,125 @@ function fromBase64Url(str: string): Uint8Array {
   return bytes;
 }
 
+const UNIT_TO_CODE: Record<BeatUnit, number> = {
+  quarter: 0,
+  'dotted-quarter': 1,
+  eighth: 2,
+  half: 3,
+};
+const CODE_TO_UNIT: BeatUnit[] = ['quarter', 'dotted-quarter', 'eighth', 'half'];
+
 type CompactSection = [
   string, // name
   number, // measureCount
   number, // numerator
   BeatDenominator, // denominator
+  number, // beatUnit code
+  string, // accentPattern e.g. "3121"
   number, // bpm
-  string?, // accentPattern string e.g. "3121" (omitted if default)
-  number?, // targetBpm if linear ramp (0/null if constant)
-  string?, // beatUnit code ('q'|'dq'|'e'|'h') if non-default
+  number, // 0 = constant, >0 = linear targetBpm
 ];
 
-interface CompactRoutinePayload {
-  t: string; // title
-  c?: string; // composer
-  ci?: number; // countInMeasures (omitted if 1)
-  s: CompactSection[];
-  st?: [number, number, number, number, number]; // [startIdx, endIdx, inc, loops, max]
-  gc?: [number, number]; // [playMeasures, muteMeasures]
+type CompactRoutineV2 = [
+  2, // wire version
+  string, // title
+  number, // countInMeasures
+  CompactSection[],
+  [number, number, number, number, number] | 0, // speedTrainer [startIdx, endIdx, inc, loops, max] or 0
+  [number, number] | 0, // gapClick [play, mute] or 0
+];
+
+function toCompactWire(routine: PieceRoutine): CompactRoutineV2 {
+  const sections: CompactSection[] = routine.sections.map((s) => [
+    s.name,
+    s.measureCount,
+    s.timeSignature.numerator,
+    s.timeSignature.denominator,
+    UNIT_TO_CODE[s.beatUnit] ?? 0,
+    s.accentPattern.join(''),
+    s.bpm,
+    s.ramp.type === 'linear' ? s.ramp.targetBpm : 0,
+  ]);
+
+  const startIdx = Math.max(
+    0,
+    routine.sections.findIndex((s) => s.id === routine.speedTrainer.startSectionId),
+  );
+  const endIdx = Math.max(
+    startIdx,
+    routine.sections.findIndex((s) => s.id === routine.speedTrainer.endSectionId),
+  );
+
+  return [
+    2,
+    routine.title,
+    routine.countInMeasures,
+    sections,
+    routine.speedTrainer.enabled
+      ? [
+          startIdx,
+          endIdx,
+          routine.speedTrainer.bpmIncrement,
+          routine.speedTrainer.loopsPerStep,
+          routine.speedTrainer.maxBpmOffset,
+        ]
+      : 0,
+    routine.gapClick.enabled
+      ? [routine.gapClick.playMeasures, routine.gapClick.muteMeasures]
+      : 0,
+  ];
 }
 
-const UNIT_TO_CODE: Record<BeatUnit, string> = {
-  quarter: 'q',
-  'dotted-quarter': 'dq',
-  eighth: 'e',
-  half: 'h',
-};
-
-const CODE_TO_UNIT: Record<string, BeatUnit> = {
-  q: 'quarter',
-  dq: 'dotted-quarter',
-  e: 'eighth',
-  h: 'half',
-};
-
-function encodeCompactPayload(routine: PieceRoutine): CompactRoutinePayload {
-  const sections: CompactSection[] = routine.sections.map((sec) => {
-    const defaultUnit = getDefaultBeatUnit(sec.timeSignature);
-    const defaultPat = getDefaultAccentPattern(sec.timeSignature, sec.beatUnit).join('');
-    const curPat = sec.accentPattern.join('');
-    const hasCustomPat = curPat !== defaultPat;
-    const hasRamp = sec.ramp.type === 'linear';
-    const hasCustomUnit = sec.beatUnit !== defaultUnit;
-
-    const tuple: CompactSection = [
-      sec.name,
-      sec.measureCount,
-      sec.timeSignature.numerator,
-      sec.timeSignature.denominator,
-      sec.bpm,
-    ];
-
-    if (hasCustomPat || hasRamp || hasCustomUnit) {
-      tuple.push(hasCustomPat ? curPat : '');
-    }
-    if (hasRamp || hasCustomUnit) {
-      tuple.push(hasRamp && sec.ramp.type === 'linear' ? sec.ramp.targetBpm : 0);
-    }
-    if (hasCustomUnit) {
-      tuple.push(UNIT_TO_CODE[sec.beatUnit]);
-    }
-    return tuple;
-  });
-
-  const payload: CompactRoutinePayload = {
-    t: routine.title,
-    s: sections,
-  };
-  if (routine.composer) payload.c = routine.composer;
-  if (routine.countInMeasures !== 1) payload.ci = routine.countInMeasures;
-
-  if (routine.speedTrainer.enabled) {
-    const startIdx = Math.max(
-      0,
-      routine.sections.findIndex((s) => s.id === routine.speedTrainer.startSectionId),
-    );
-    const endIdx = Math.max(
-      startIdx,
-      routine.sections.findIndex((s) => s.id === routine.speedTrainer.endSectionId),
-    );
-    payload.st = [
-      startIdx,
-      endIdx,
-      routine.speedTrainer.bpmIncrement,
-      routine.speedTrainer.loopsPerStep,
-      routine.speedTrainer.maxBpmOffset,
-    ];
+function fromCompactWire(raw: unknown): PieceRoutine | null {
+  if (!Array.isArray(raw) || raw[0] !== 2) return null;
+  const [, title, countIn, rawSections, rawSpeed, rawGap] = raw as CompactRoutineV2;
+  if (typeof title !== 'string' || !Array.isArray(rawSections) || rawSections.length === 0) {
+    return null;
   }
 
-  if (routine.gapClick.enabled) {
-    payload.gc = [routine.gapClick.playMeasures, routine.gapClick.muteMeasures];
-  }
-
-  return payload;
-}
-
-function expandCompactPayload(raw: CompactRoutinePayload): PieceRoutine {
-  const sections: SectionBlock[] = raw.s.map((tuple, idx) => {
-    const [name, measureCount, numerator, denominator, bpm, patStr, targetBpm, unitCode] = tuple;
-    const ts = { numerator, denominator };
-    const beatUnit = (unitCode && CODE_TO_UNIT[unitCode]) || getDefaultBeatUnit(ts);
+  const sections: SectionBlock[] = rawSections.map((sec, idx) => {
+    const [name, measureCount, num, den, unitCode, accentStr, bpm, targetBpm] = sec;
+    const beatUnit = CODE_TO_UNIT[unitCode] ?? 'quarter';
+    const ts = {
+      numerator: Math.max(1, Math.min(32, Math.floor(num))),
+      denominator: VALID_DENOMINATORS.has(den) ? den : (4 as BeatDenominator),
+    };
     const beats = getBeatsPerMeasure(ts, beatUnit);
-    const accentPattern: AccentLevel[] = patStr
-      ? normalizeAccentPattern(
-          patStr.split('').map((ch) => Number(ch) as AccentLevel),
-          beats,
-        )
-      : getDefaultAccentPattern(ts, beatUnit);
+    const parsedAccents = String(accentStr)
+      .split('')
+      .map((ch) => Number(ch) as AccentLevel);
+    const safeBpm = clampBpm(bpm);
 
     return {
       id: `sec-${idx + 1}`,
-      name: name || `Sección ${idx + 1}`,
+      name: String(name).trim() || `Sección ${idx + 1}`,
       measureCount: Math.max(1, Math.floor(measureCount)),
       timeSignature: ts,
       beatUnit,
-      accentPattern,
-      agogicTerm: getAgogicForBpm(bpm),
-      bpm: clampBpm(bpm),
-      ramp:
-        typeof targetBpm === 'number' && targetBpm > 0
-          ? { type: 'linear', targetBpm: clampBpm(targetBpm) }
-          : { type: 'constant' },
+      accentPattern: normalizeAccentPattern(parsedAccents, beats),
+      agogicTerm: getAgogicForBpm(safeBpm),
+      bpm: safeBpm,
+      ramp: targetBpm > 0 ? { type: 'linear', targetBpm: clampBpm(targetBpm) } : { type: 'constant' },
     };
   });
 
-  const firstId = sections[0]?.id ?? 'sec-1';
-  const lastId = sections[sections.length - 1]?.id ?? firstId;
+  const firstId = sections[0].id;
+  const lastId = sections[sections.length - 1].id;
 
-  return validateRoutine({
-    id: 'shared-routine',
+  return {
+    id: crypto.randomUUID(),
     version: 1,
-    title: raw.t,
-    composer: raw.c,
-    countInMeasures: raw.ci ?? 1,
+    title: title.trim() || 'Obra importada',
+    countInMeasures: Math.max(0, Math.min(4, Math.floor(countIn))),
     sections,
-    speedTrainer: raw.st
+    speedTrainer: Array.isArray(rawSpeed)
       ? {
           enabled: true,
-          startSectionId: sections[raw.st[0]]?.id ?? firstId,
-          endSectionId: sections[raw.st[1]]?.id ?? lastId,
-          bpmIncrement: raw.st[2],
-          loopsPerStep: raw.st[3],
-          maxBpmOffset: raw.st[4],
+          startSectionId: sections[rawSpeed[0]]?.id ?? firstId,
+          endSectionId: sections[rawSpeed[1]]?.id ?? lastId,
+          bpmIncrement: rawSpeed[2],
+          loopsPerStep: rawSpeed[3],
+          maxBpmOffset: rawSpeed[4],
         }
       : {
           enabled: false,
@@ -320,16 +286,16 @@ function expandCompactPayload(raw: CompactRoutinePayload): PieceRoutine {
           loopsPerStep: 2,
           maxBpmOffset: 30,
         },
-    gapClick: raw.gc
-      ? { enabled: true, playMeasures: raw.gc[0], muteMeasures: raw.gc[1] }
+    gapClick: Array.isArray(rawGap)
+      ? { enabled: true, playMeasures: rawGap[0], muteMeasures: rawGap[1] }
       : { enabled: false, playMeasures: 3, muteMeasures: 1 },
     updatedAt: Date.now(),
-  });
+  };
 }
 
 export function encodeRoutineToHash(routine: PieceRoutine): string {
-  const compactJson = JSON.stringify(encodeCompactPayload(routine));
-  return `#r=${compressToEncodedURIComponent(compactJson)}`;
+  const compact = toCompactWire(routine);
+  return `#r=${compressToEncodedURIComponent(JSON.stringify(compact))}`;
 }
 
 export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
@@ -342,9 +308,8 @@ export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
     const decompressed = decompressFromEncodedURIComponent(payload);
     if (decompressed) {
       const parsed: unknown = JSON.parse(decompressed);
-      if (isRecord(parsed) && Array.isArray(parsed.s) && typeof parsed.t === 'string') {
-        return expandCompactPayload(parsed as unknown as CompactRoutinePayload);
-      }
+      const v2 = fromCompactWire(parsed);
+      if (v2) return v2;
       return validateRoutine(parsed);
     }
   } catch {

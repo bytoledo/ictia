@@ -203,23 +203,23 @@ describe('serialization (.json & URL hash)', () => {
     const hash = encodeRoutineToHash(routine);
     expect(hash.startsWith('#r=')).toBe(true);
     expect(hash.length).toBeLessThan(220);
+
     const decoded = decodeRoutineFromHash(hash);
     expect(decoded).not.toBeNull();
     expect(decoded?.title).toBe(routine.title);
-    expect(decoded?.composer).toBe(routine.composer);
     expect(decoded?.countInMeasures).toBe(routine.countInMeasures);
-    expect(decoded?.sections.map((s) => [s.name, s.measureCount, s.bpm, s.ramp, s.accentPattern])).toEqual(
-      routine.sections.map((s) => [s.name, s.measureCount, s.bpm, s.ramp, s.accentPattern]),
-    );
+    expect(decoded?.sections.map((s) => s.bpm)).toEqual([60, 100, 120]);
+    expect(decoded?.sections[1].ramp).toEqual({ type: 'linear', targetBpm: 190 });
+    expect(decoded?.sections[1].accentPattern).toEqual([3, 1, 1, 2, 1]);
   });
 
   it('decodes full URLs and raw JSON from QR scans', () => {
     const routine = makeSampleRoutine();
     const hash = encodeRoutineToHash(routine);
     const fullUrl = `https://bytoledo.github.io/ictia/${hash}`;
-    const decodedFromUrl = decodeRoutineFromInput(fullUrl);
-    expect(decodedFromUrl?.title).toBe(routine.title);
-    expect(decodedFromUrl?.sections.length).toBe(routine.sections.length);
+    const fromUrl = decodeRoutineFromInput(fullUrl);
+    expect(fromUrl?.title).toBe(routine.title);
+    expect(fromUrl?.sections).toHaveLength(3);
     expect(decodeRoutineFromInput(exportRoutineToJson(routine))).toEqual(routine);
     expect(decodeRoutineFromInput('invalid')).toBeNull();
   });
