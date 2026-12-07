@@ -25,7 +25,7 @@ export function createSectionBlock(
 export const DEMO_ROUTINE: PieceRoutine = {
   id: 'demo-sonata-ictia',
   version: 1,
-  title: 'Promenade — M. Mussorgsky',
+  title: 'Promenade — Mussorgsky (Demo)',
   composer: 'Cuadros de una exposición (c. 1–8)',
   countInMeasures: 1,
   sections: [
