@@ -12,7 +12,7 @@
 
 Cross-platform offline-first structural and classic metronome engineered around a **Web Worker** lookahead scheduler, preloaded acoustic **WAV** samples + procedural **Web Audio API** synthesis, a **60fps Conducting Arc**, and compact **QR** routine sharing.
 
-[Live Demo](https://bytoledo.github.io/ictia/) • [Features](#features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [Documentation](#documentation)
+[Live Demo](https://bytoledo.github.io/ictia/) • [Features](#features) • [Install & Offline](#install-as-an-app--offline-use) • [Architecture](#architecture) • [Getting Started](#getting-started) • [Documentation](#documentation)
 
 </div>
 
@@ -34,6 +34,21 @@ Cross-platform offline-first structural and classic metronome engineered around 
   * **60fps Conducting Arc** (`requestAnimationFrame` SVG Bezier pendulum) synced to beat duration and accent color.
   * Clean 3-tab mobile layout (`Atril` / `Obra` / `Estudio`) with safe-area support, plus 2-column desktop/tablet **Split View** layout.
   * Automatic **Screen Wake Lock** during active playback and **Bluetooth pedal** keyboard shortcuts (`Space`/`Enter`, `←`/`→`, `PgUp`/`PgDn`, `R`).
+
+---
+
+## Install as an App & Offline Use
+
+**ICTIA** is an installable Progressive Web App (PWA) with zero app-store friction. Open [https://bytoledo.github.io/ictia/](https://bytoledo.github.io/ictia/) once while online and follow the steps for your device:
+
+| Platform | How to Install |
+| :--- | :--- |
+| **iPhone / iPad (Safari)** | Tap **Share** (`↑`) → **Add to Home Screen**. Runs standalone and supports **iPad Split View** alongside sheet-music readers. *(On iOS < 17, keep the physical Silent Switch off for Web Audio).* |
+| **Android (Chrome / Edge)** | Tap **⋮ Menu** → **Install app** (or **Add to Home screen**). |
+| **Desktop (Chrome / Edge / Brave)** | Click the **Install** icon on the right side of the address bar (or **Menu → Install ICTIA**). |
+
+### Offline Mode
+After the first load, the **Workbox Service Worker** precaches the entire app bundle and all acoustic `.wav` samples locally, while **IndexedDB** persists your pieces, fixed-pulse settings, and preferences—allowing full rehearsal in **Airplane Mode** or venues without Wi-Fi.
 
 ---
 
