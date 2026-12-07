@@ -50,7 +50,21 @@ export class AudioEngine {
     this.onEnded = callbacks?.onEnded;
   }
 
+  private ensureAudioSessionPlayback(): void {
+    try {
+      const nav = navigator as unknown as {
+        audioSession?: { type: string };
+      };
+      if (nav.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // Ignore on browsers without AudioSession API
+    }
+  }
+
   private ensureContext(): AudioContext {
+    this.ensureAudioSessionPlayback();
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -72,19 +86,20 @@ export class AudioEngine {
   }
 
   /**
-   * Unlocks Web Audio on iPadOS Safari during a user tap/click gesture.
+   * Unlocks Web Audio on iOS/iPadOS Safari synchronously inside a user tap/click gesture.
    */
   async unlock(): Promise<void> {
     const ctx = this.ensureContext();
-    if (ctx.state !== 'running') {
-      await ctx.resume();
-    }
-    // Play a 1-sample silent buffer to guarantee hardware unlock on iOS/iPadOS
+    const resumePromise = ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
+
+    // Play a 1-sample silent buffer synchronously within the gesture to unlock iOS hardware
     const buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(ctx.destination);
     source.start(0);
+
+    await resumePromise;
   }
 
   private ensureWorker(): void {
@@ -158,7 +173,7 @@ export class AudioEngine {
       return;
     }
 
-    this.cycleAnchorTime = ctx.currentTime + 0.05;
+    this.cycleAnchorTime = ctx.currentTime + 0.08;
     this.nextEventIndex = 0;
     this.setStatus('playing');
     this.schedulerTick();
