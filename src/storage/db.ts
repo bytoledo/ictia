@@ -1,6 +1,6 @@
 import type { SoundTimbre } from '../audio/soundBank';
-import type { PieceRoutine } from '../core/types';
-import { DEMO_ROUTINE } from './presets';
+import type { PieceRoutine, SectionBlock } from '../core/types';
+import { createSectionBlock, DEMO_ROUTINE } from './presets';
 
 const DB_NAME = 'ictia-db';
 const DB_VERSION = 1;
@@ -8,11 +8,15 @@ const ROUTINES_STORE = 'routines';
 const SETTINGS_STORE = 'settings';
 const PREFS_KEY = 'user-preferences';
 
+export type AppMode = 'structural' | 'fixed';
+
 export interface UserPreferences {
   theme: 'dark' | 'light';
   timbre: SoundTimbre;
   volume: number;
   activeRoutineId?: string;
+  mode: AppMode;
+  fixedSection: SectionBlock;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -20,6 +24,17 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   timbre: 'woodblock',
   volume: 0.85,
   activeRoutineId: DEMO_ROUTINE.id,
+  mode: 'structural',
+  fixedSection: createSectionBlock({
+    id: 'fixed-pulse',
+    name: 'Pulso Fijo',
+    measureCount: 1,
+    timeSignature: { numerator: 4, denominator: 4 },
+    beatUnit: 'quarter',
+    accentPattern: [3, 1, 2, 1],
+    agogicTerm: 'Moderato',
+    bpm: 112,
+  }),
 };
 
 function openDb(): Promise<IDBDatabase> {

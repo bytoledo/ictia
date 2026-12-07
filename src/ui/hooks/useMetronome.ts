@@ -16,6 +16,7 @@ export interface UseMetronomeResult {
   resume: () => Promise<void>;
   setVolume: (volume: number) => void;
   setTimbre: (timbre: SoundTimbre) => void;
+  updateLiveRoutine: (routine: PieceRoutine) => void;
 }
 
 export function useMetronome(): UseMetronomeResult {
@@ -92,6 +93,10 @@ export function useMetronome(): UseMetronomeResult {
     engineRef.current?.setTimbre(timbre);
   }, []);
 
+  const updateLiveRoutine = useCallback((routine: PieceRoutine) => {
+    engineRef.current?.updateLiveRoutine(routine);
+  }, []);
+
   return {
     status,
     currentFrame,
@@ -100,5 +105,6 @@ export function useMetronome(): UseMetronomeResult {
     resume,
     setVolume,
     setTimbre,
+    updateLiveRoutine,
   };
 }

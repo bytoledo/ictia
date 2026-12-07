@@ -154,6 +154,14 @@ export class AudioEngine {
     this.timbre = timbre;
   }
 
+  /**
+   * Updates the active routine in place so the next loop cycle picks up
+   * live BPM, meter, or accent changes without interrupting playback.
+   */
+  updateLiveRoutine(routine: PieceRoutine): void {
+    this.activeRoutine = routine;
+  }
+
   getStatus(): AudioEngineStatus {
     return this.status;
   }

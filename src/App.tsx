@@ -11,6 +11,7 @@ import {
   savePreferences,
   saveRoutine,
   seedDemoIfEmpty,
+  type AppMode,
   type UserPreferences,
 } from './storage/db';
 import {
@@ -19,6 +20,7 @@ import {
   DEMO_ROUTINE,
 } from './storage/presets';
 import { BeatDisplay } from './ui/components/BeatDisplay';
+import { FixedMetronomePanel } from './ui/components/FixedMetronomePanel';
 import { PracticeTools } from './ui/components/PracticeTools';
 import { SectionEditor } from './ui/components/SectionEditor';
 import { SectionList } from './ui/components/SectionList';
@@ -99,12 +101,45 @@ export default function App() {
     [activeRoutine.sections],
   );
 
+  const isFixedMode = prefs.mode === 'fixed';
+
+  const buildFixedRoutine = (fixedSection: SectionBlock): PieceRoutine => ({
+    id: 'fixed-pulse-routine',
+    version: 1,
+    title: 'Pulso Fijo',
+    countInMeasures: 0,
+    sections: [{ ...fixedSection, measureCount: 1 }],
+    speedTrainer: {
+      enabled: false,
+      startSectionId: fixedSection.id,
+      endSectionId: fixedSection.id,
+      bpmIncrement: 5,
+      loopsPerStep: 2,
+      maxBpmOffset: 0,
+    },
+    gapClick: { enabled: false, playMeasures: 3, muteMeasures: 1 },
+    updatedAt: 0,
+  });
+
+  const fixedRoutine = useMemo(
+    () => buildFixedRoutine(prefs.fixedSection),
+    [prefs.fixedSection],
+  );
+
+  const resolvedFixedSections = useMemo(
+    () => resolveSections(fixedRoutine.sections),
+    [fixedRoutine.sections],
+  );
+
   const selectedIndex = useMemo(() => {
     const idx = resolvedSections.findIndex((s) => s.id === selectedSectionId);
     return idx >= 0 ? idx : 0;
   }, [resolvedSections, selectedSectionId]);
 
   const activeFrameSection = useMemo(() => {
+    if (isFixedMode) {
+      return resolvedFixedSections[0];
+    }
     if (metronome.currentFrame) {
       return (
         resolvedSections.find((s) => s.id === metronome.currentFrame?.event.sectionId) ??
@@ -112,7 +147,13 @@ export default function App() {
       );
     }
     return resolvedSections[selectedIndex];
-  }, [metronome.currentFrame, resolvedSections, selectedIndex]);
+  }, [
+    isFixedMode,
+    resolvedFixedSections,
+    metronome.currentFrame,
+    resolvedSections,
+    selectedIndex,
+  ]);
 
   const updateRoutine = (next: PieceRoutine) => {
     const stamped = { ...next, updatedAt: Date.now() };
@@ -132,12 +173,49 @@ export default function App() {
       setLoopingSectionId(null);
       return;
     }
+    if (isFixedMode) {
+      void metronome.start(fixedRoutine, { loopSectionIndex: 0 });
+      return;
+    }
     void metronome.start(activeRoutine, {
       startSectionIndex: selectedIndex,
       loopSectionIndex: loopingSectionId
         ? resolvedSections.findIndex((s) => s.id === loopingSectionId)
         : undefined,
     });
+  };
+
+  const handleModeChange = (mode: AppMode) => {
+    if (mode === prefs.mode) return;
+    metronome.stop();
+    setLoopingSectionId(null);
+    updatePrefs({ mode });
+  };
+
+  const handleFixedSectionChange = (nextSection: SectionBlock) => {
+    updatePrefs({ fixedSection: nextSection });
+    if (isFixedMode && metronome.status === 'playing') {
+      metronome.updateLiveRoutine(buildFixedRoutine(nextSection));
+    }
+  };
+
+  const handleSendFixedToPiece = (fixedSec: SectionBlock) => {
+    metronome.stop();
+    const newSec = createSectionBlock({
+      name: `Sección ${activeRoutine.sections.length + 1}`,
+      measureCount: 8,
+      timeSignature: fixedSec.timeSignature,
+      beatUnit: fixedSec.beatUnit,
+      accentPattern: [...fixedSec.accentPattern],
+      agogicTerm: fixedSec.agogicTerm,
+      bpm: fixedSec.bpm,
+    });
+    updateRoutine({
+      ...activeRoutine,
+      sections: [...activeRoutine.sections, newSec],
+    });
+    setSelectedSectionId(newSec.id);
+    updatePrefs({ mode: 'structural' });
   };
 
   const handlePlayFromSection = (sectionIndex: number) => {
@@ -331,31 +409,73 @@ export default function App() {
             <span className="text-base font-black tracking-tight text-amber-400">
               ICTIA
             </span>
-            <select
-              aria-label="Seleccionar obra"
-              value={activeRoutine.id}
-              onChange={(e) => {
-                metronome.stop();
-                const nextId = e.target.value;
-                setActiveRoutineId(nextId);
-                updatePrefs({ activeRoutineId: nextId });
-                const found = routines.find((r) => r.id === nextId);
-                if (found?.sections[0]) {
-                  setSelectedSectionId(found.sections[0].id);
-                }
-              }}
-              className={`h-9 max-w-[190px] sm:max-w-xs rounded-xl border px-2.5 text-xs sm:text-sm font-semibold truncate ${
+            <div
+              role="tablist"
+              aria-label="Modo de metrónomo"
+              className={`inline-flex rounded-xl p-0.5 border ${
                 isDark
-                  ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
-                  : 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                  ? 'bg-zinc-900 border-zinc-800'
+                  : 'bg-zinc-100 border-zinc-300'
               }`}
             >
-              {routines.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title}
-                </option>
-              ))}
-            </select>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isFixedMode}
+                onClick={() => handleModeChange('structural')}
+                className={`h-8 px-2.5 rounded-lg text-xs font-bold transition ${
+                  !isFixedMode
+                    ? 'bg-amber-400 text-zinc-950'
+                    : isDark
+                      ? 'text-zinc-400 hover:text-zinc-100'
+                      : 'text-zinc-600 hover:text-zinc-950'
+                }`}
+              >
+                Estructural
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isFixedMode}
+                onClick={() => handleModeChange('fixed')}
+                className={`h-8 px-2.5 rounded-lg text-xs font-bold transition ${
+                  isFixedMode
+                    ? 'bg-amber-400 text-zinc-950'
+                    : isDark
+                      ? 'text-zinc-400 hover:text-zinc-100'
+                      : 'text-zinc-600 hover:text-zinc-950'
+                }`}
+              >
+                Pulso Fijo
+              </button>
+            </div>
+            {!isFixedMode && (
+              <select
+                aria-label="Seleccionar obra"
+                value={activeRoutine.id}
+                onChange={(e) => {
+                  metronome.stop();
+                  const nextId = e.target.value;
+                  setActiveRoutineId(nextId);
+                  updatePrefs({ activeRoutineId: nextId });
+                  const found = routines.find((r) => r.id === nextId);
+                  if (found?.sections[0]) {
+                    setSelectedSectionId(found.sections[0].id);
+                  }
+                }}
+                className={`h-9 max-w-[140px] sm:max-w-xs rounded-xl border px-2.5 text-xs sm:text-sm font-semibold truncate ${
+                  isDark
+                    ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                    : 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                }`}
+              >
+                {routines.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -448,9 +568,9 @@ export default function App() {
 
           <TransportBar
             status={metronome.status}
-            canNavigatePrev={selectedIndex > 0}
-            canNavigateNext={selectedIndex < resolvedSections.length - 1}
-            countInMeasures={activeRoutine.countInMeasures}
+            canNavigatePrev={!isFixedMode && selectedIndex > 0}
+            canNavigateNext={!isFixedMode && selectedIndex < resolvedSections.length - 1}
+            countInMeasures={isFixedMode ? 0 : activeRoutine.countInMeasures}
             timbre={prefs.timbre}
             volume={prefs.volume}
             isDark={isDark}
@@ -458,9 +578,11 @@ export default function App() {
             onPrevSection={handlePrevSection}
             onNextSection={handleNextSection}
             onRestartSection={handleRestartSection}
-            onCountInChange={(count) =>
-              updateRoutine({ ...activeRoutine, countInMeasures: count })
-            }
+            onCountInChange={(count) => {
+              if (!isFixedMode) {
+                updateRoutine({ ...activeRoutine, countInMeasures: count });
+              }
+            }}
             onTimbreChange={(timbre: SoundTimbre) => {
               metronome.setTimbre(timbre);
               updatePrefs({ timbre });
@@ -473,34 +595,45 @@ export default function App() {
         </div>
 
         <div className="lg:col-span-7 space-y-3">
-          <SectionList
-            sections={resolvedSections}
-            selectedSectionId={selectedSectionId}
-            playingSectionId={metronome.currentFrame?.event.sectionId}
-            loopingSectionId={loopingSectionId}
-            isDark={isDark}
-            onSelectSection={setSelectedSectionId}
-            onPlayFromSection={handlePlayFromSection}
-            onToggleLoopSection={handleToggleLoopSection}
-            onEditSection={setEditingSectionId}
-            onDuplicateSection={handleDuplicateSection}
-            onMoveSection={handleMoveSection}
-            onDeleteSection={handleDeleteSection}
-            onAddSection={handleAddSection}
-          />
+          {isFixedMode ? (
+            <FixedMetronomePanel
+              section={prefs.fixedSection}
+              isDark={isDark}
+              onChange={handleFixedSectionChange}
+              onSendToPiece={handleSendFixedToPiece}
+            />
+          ) : (
+            <>
+              <SectionList
+                sections={resolvedSections}
+                selectedSectionId={selectedSectionId}
+                playingSectionId={metronome.currentFrame?.event.sectionId}
+                loopingSectionId={loopingSectionId}
+                isDark={isDark}
+                onSelectSection={setSelectedSectionId}
+                onPlayFromSection={handlePlayFromSection}
+                onToggleLoopSection={handleToggleLoopSection}
+                onEditSection={setEditingSectionId}
+                onDuplicateSection={handleDuplicateSection}
+                onMoveSection={handleMoveSection}
+                onDeleteSection={handleDeleteSection}
+                onAddSection={handleAddSection}
+              />
 
-          <PracticeTools
-            sections={resolvedSections}
-            speedTrainer={activeRoutine.speedTrainer}
-            gapClick={activeRoutine.gapClick}
-            isDark={isDark}
-            onChangeSpeedTrainer={(speedTrainer) =>
-              updateRoutine({ ...activeRoutine, speedTrainer })
-            }
-            onChangeGapClick={(gapClick) =>
-              updateRoutine({ ...activeRoutine, gapClick })
-            }
-          />
+              <PracticeTools
+                sections={resolvedSections}
+                speedTrainer={activeRoutine.speedTrainer}
+                gapClick={activeRoutine.gapClick}
+                isDark={isDark}
+                onChangeSpeedTrainer={(speedTrainer) =>
+                  updateRoutine({ ...activeRoutine, speedTrainer })
+                }
+                onChangeGapClick={(gapClick) =>
+                  updateRoutine({ ...activeRoutine, gapClick })
+                }
+              />
+            </>
+          )}
         </div>
       </main>
 
