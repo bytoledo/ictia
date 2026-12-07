@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="public/icons/icon-192.png" alt="ICTIA logo" width="84" />
+
 # ICTIA
 
 **Deterministic Structural & Fixed-Pulse Metronome PWA**
