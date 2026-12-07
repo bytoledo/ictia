@@ -474,9 +474,28 @@ export default function App() {
       >
         <div className="mx-auto max-w-6xl px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base font-black tracking-tight text-amber-400">
-              ICTIA
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <svg
+                viewBox="0 0 64 64"
+                className="h-6 w-6 rounded-md border border-zinc-800"
+                aria-hidden="true"
+              >
+                <rect width="64" height="64" rx="14" fill="#09090b" />
+                <path
+                  d="M22 14V46Q32 30 48 31Q43 21 35 16"
+                  fill="none"
+                  stroke="#fafafa"
+                  strokeWidth="4.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="48" cy="31" r="3.6" fill="#38bdf8" />
+                <circle cx="22" cy="46" r="5.6" fill="#f59e0b" />
+              </svg>
+              <span className="text-base font-black tracking-tight text-amber-400">
+                ICTIA
+              </span>
+            </div>
             <div
               role="tablist"
               aria-label="Modo de metrónomo"
@@ -775,6 +794,21 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            <footer className="px-1 pt-1 pb-2 text-[11px] opacity-60 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Ictia · Por{' '}
+                <a
+                  href="https://github.com/bytoledo/ictia"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-amber-400"
+                >
+                  Enrique Toledo (@bytoledo)
+                </a>
+              </span>
+              <span>Web Audio API · Offline PWA</span>
+            </footer>
           </div>
         </div>
       </main>
