@@ -198,19 +198,28 @@ describe('serialization (.json & URL hash)', () => {
     expect(imported).toEqual(routine);
   });
 
-  it('round-trips routine via URL hash preserving UTF-8 accents', () => {
+  it('round-trips routine via compact URL hash preserving UTF-8 accents', () => {
     const routine = makeSampleRoutine();
     const hash = encodeRoutineToHash(routine);
     expect(hash.startsWith('#r=')).toBe(true);
+    expect(hash.length).toBeLessThan(220);
     const decoded = decodeRoutineFromHash(hash);
-    expect(decoded).toEqual(routine);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.title).toBe(routine.title);
+    expect(decoded?.composer).toBe(routine.composer);
+    expect(decoded?.countInMeasures).toBe(routine.countInMeasures);
+    expect(decoded?.sections.map((s) => [s.name, s.measureCount, s.bpm, s.ramp, s.accentPattern])).toEqual(
+      routine.sections.map((s) => [s.name, s.measureCount, s.bpm, s.ramp, s.accentPattern]),
+    );
   });
 
   it('decodes full URLs and raw JSON from QR scans', () => {
     const routine = makeSampleRoutine();
     const hash = encodeRoutineToHash(routine);
     const fullUrl = `https://bytoledo.github.io/ictia/${hash}`;
-    expect(decodeRoutineFromInput(fullUrl)).toEqual(routine);
+    const decodedFromUrl = decodeRoutineFromInput(fullUrl);
+    expect(decodedFromUrl?.title).toBe(routine.title);
+    expect(decodedFromUrl?.sections.length).toBe(routine.sections.length);
     expect(decodeRoutineFromInput(exportRoutineToJson(routine))).toEqual(routine);
     expect(decodeRoutineFromInput('invalid')).toBeNull();
   });

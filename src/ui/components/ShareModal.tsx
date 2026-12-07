@@ -54,9 +54,9 @@ export function ShareModal({
   useEffect(() => {
     if (tab !== 'share' || !qrCanvasRef.current) return;
     void QRCode.toCanvas(qrCanvasRef.current, shareUrl, {
-      width: 210,
+      width: 220,
       margin: 2,
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: 'L',
       color: {
         dark: '#09090b',
         light: '#ffffff',

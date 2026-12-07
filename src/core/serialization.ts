@@ -2,9 +2,20 @@ import {
   compressToEncodedURIComponent,
   decompressFromEncodedURIComponent,
 } from 'lz-string';
-import { getBeatsPerMeasure, normalizeAccentPattern } from './accents';
-import { clampBpm } from './agogic';
-import type { BeatDenominator, BeatUnit, PieceRoutine, SectionBlock } from './types';
+import {
+  getBeatsPerMeasure,
+  getDefaultAccentPattern,
+  getDefaultBeatUnit,
+  normalizeAccentPattern,
+} from './accents';
+import { clampBpm, getAgogicForBpm } from './agogic';
+import type {
+  AccentLevel,
+  BeatDenominator,
+  BeatUnit,
+  PieceRoutine,
+  SectionBlock,
+} from './types';
 
 const VALID_DENOMINATORS = new Set<BeatDenominator>([2, 4, 8, 16]);
 const VALID_BEAT_UNITS = new Set<BeatUnit>(['quarter', 'dotted-quarter', 'eighth', 'half']);
@@ -158,9 +169,167 @@ function fromBase64Url(str: string): Uint8Array {
   return bytes;
 }
 
+type CompactSection = [
+  string, // name
+  number, // measureCount
+  number, // numerator
+  BeatDenominator, // denominator
+  number, // bpm
+  string?, // accentPattern string e.g. "3121" (omitted if default)
+  number?, // targetBpm if linear ramp (0/null if constant)
+  string?, // beatUnit code ('q'|'dq'|'e'|'h') if non-default
+];
+
+interface CompactRoutinePayload {
+  t: string; // title
+  c?: string; // composer
+  ci?: number; // countInMeasures (omitted if 1)
+  s: CompactSection[];
+  st?: [number, number, number, number, number]; // [startIdx, endIdx, inc, loops, max]
+  gc?: [number, number]; // [playMeasures, muteMeasures]
+}
+
+const UNIT_TO_CODE: Record<BeatUnit, string> = {
+  quarter: 'q',
+  'dotted-quarter': 'dq',
+  eighth: 'e',
+  half: 'h',
+};
+
+const CODE_TO_UNIT: Record<string, BeatUnit> = {
+  q: 'quarter',
+  dq: 'dotted-quarter',
+  e: 'eighth',
+  h: 'half',
+};
+
+function encodeCompactPayload(routine: PieceRoutine): CompactRoutinePayload {
+  const sections: CompactSection[] = routine.sections.map((sec) => {
+    const defaultUnit = getDefaultBeatUnit(sec.timeSignature);
+    const defaultPat = getDefaultAccentPattern(sec.timeSignature, sec.beatUnit).join('');
+    const curPat = sec.accentPattern.join('');
+    const hasCustomPat = curPat !== defaultPat;
+    const hasRamp = sec.ramp.type === 'linear';
+    const hasCustomUnit = sec.beatUnit !== defaultUnit;
+
+    const tuple: CompactSection = [
+      sec.name,
+      sec.measureCount,
+      sec.timeSignature.numerator,
+      sec.timeSignature.denominator,
+      sec.bpm,
+    ];
+
+    if (hasCustomPat || hasRamp || hasCustomUnit) {
+      tuple.push(hasCustomPat ? curPat : '');
+    }
+    if (hasRamp || hasCustomUnit) {
+      tuple.push(hasRamp && sec.ramp.type === 'linear' ? sec.ramp.targetBpm : 0);
+    }
+    if (hasCustomUnit) {
+      tuple.push(UNIT_TO_CODE[sec.beatUnit]);
+    }
+    return tuple;
+  });
+
+  const payload: CompactRoutinePayload = {
+    t: routine.title,
+    s: sections,
+  };
+  if (routine.composer) payload.c = routine.composer;
+  if (routine.countInMeasures !== 1) payload.ci = routine.countInMeasures;
+
+  if (routine.speedTrainer.enabled) {
+    const startIdx = Math.max(
+      0,
+      routine.sections.findIndex((s) => s.id === routine.speedTrainer.startSectionId),
+    );
+    const endIdx = Math.max(
+      startIdx,
+      routine.sections.findIndex((s) => s.id === routine.speedTrainer.endSectionId),
+    );
+    payload.st = [
+      startIdx,
+      endIdx,
+      routine.speedTrainer.bpmIncrement,
+      routine.speedTrainer.loopsPerStep,
+      routine.speedTrainer.maxBpmOffset,
+    ];
+  }
+
+  if (routine.gapClick.enabled) {
+    payload.gc = [routine.gapClick.playMeasures, routine.gapClick.muteMeasures];
+  }
+
+  return payload;
+}
+
+function expandCompactPayload(raw: CompactRoutinePayload): PieceRoutine {
+  const sections: SectionBlock[] = raw.s.map((tuple, idx) => {
+    const [name, measureCount, numerator, denominator, bpm, patStr, targetBpm, unitCode] = tuple;
+    const ts = { numerator, denominator };
+    const beatUnit = (unitCode && CODE_TO_UNIT[unitCode]) || getDefaultBeatUnit(ts);
+    const beats = getBeatsPerMeasure(ts, beatUnit);
+    const accentPattern: AccentLevel[] = patStr
+      ? normalizeAccentPattern(
+          patStr.split('').map((ch) => Number(ch) as AccentLevel),
+          beats,
+        )
+      : getDefaultAccentPattern(ts, beatUnit);
+
+    return {
+      id: `sec-${idx + 1}`,
+      name: name || `Sección ${idx + 1}`,
+      measureCount: Math.max(1, Math.floor(measureCount)),
+      timeSignature: ts,
+      beatUnit,
+      accentPattern,
+      agogicTerm: getAgogicForBpm(bpm),
+      bpm: clampBpm(bpm),
+      ramp:
+        typeof targetBpm === 'number' && targetBpm > 0
+          ? { type: 'linear', targetBpm: clampBpm(targetBpm) }
+          : { type: 'constant' },
+    };
+  });
+
+  const firstId = sections[0]?.id ?? 'sec-1';
+  const lastId = sections[sections.length - 1]?.id ?? firstId;
+
+  return validateRoutine({
+    id: 'shared-routine',
+    version: 1,
+    title: raw.t,
+    composer: raw.c,
+    countInMeasures: raw.ci ?? 1,
+    sections,
+    speedTrainer: raw.st
+      ? {
+          enabled: true,
+          startSectionId: sections[raw.st[0]]?.id ?? firstId,
+          endSectionId: sections[raw.st[1]]?.id ?? lastId,
+          bpmIncrement: raw.st[2],
+          loopsPerStep: raw.st[3],
+          maxBpmOffset: raw.st[4],
+        }
+      : {
+          enabled: false,
+          startSectionId: firstId,
+          endSectionId: lastId,
+          bpmIncrement: 5,
+          loopsPerStep: 2,
+          maxBpmOffset: 30,
+        },
+    gapClick: raw.gc
+      ? { enabled: true, playMeasures: raw.gc[0], muteMeasures: raw.gc[1] }
+      : { enabled: false, playMeasures: 3, muteMeasures: 1 },
+    updatedAt: Date.now(),
+  });
+}
+
 export function encodeRoutineToHash(routine: PieceRoutine): string {
-  const json = JSON.stringify(routine);
-  return `#r=${compressToEncodedURIComponent(json)}`;
+  const compactJson = JSON.stringify(encodeCompactPayload(routine));
+  return `#r=${compressToEncodedURIComponent(compactJson)}`;
 }
 
 export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
@@ -172,7 +341,11 @@ export function decodeRoutineFromHash(hash: string): PieceRoutine | null {
   try {
     const decompressed = decompressFromEncodedURIComponent(payload);
     if (decompressed) {
-      return importRoutineFromJson(decompressed);
+      const parsed: unknown = JSON.parse(decompressed);
+      if (isRecord(parsed) && Array.isArray(parsed.s) && typeof parsed.t === 'string') {
+        return expandCompactPayload(parsed as unknown as CompactRoutinePayload);
+      }
+      return validateRoutine(parsed);
     }
   } catch {
     // Fallback to legacy Base64URL

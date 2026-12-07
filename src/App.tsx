@@ -462,14 +462,14 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-dvh transition-colors ${
+      className={`h-dvh flex flex-col overflow-hidden lg:h-auto lg:min-h-dvh lg:overflow-visible transition-colors ${
         isDark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-100 text-zinc-950'
       }`}
     >
       {/* Clean 1-line Header */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md pt-[env(safe-area-inset-top)] ${
-          isDark ? 'bg-zinc-950/85 border-zinc-800' : 'bg-white/85 border-zinc-300'
+        className={`shrink-0 lg:sticky lg:top-0 z-30 border-b pt-[env(safe-area-inset-top)] ${
+          isDark ? 'bg-zinc-950 border-zinc-800' : 'bg-white border-zinc-300'
         }`}
       >
         <div className="mx-auto max-w-6xl px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
@@ -549,12 +549,12 @@ export default function App() {
       </header>
 
       {/* Main Content: Single focused view on mobile (< lg), 2-column Split View on desktop/tablet */}
-      <main className="mx-auto max-w-6xl px-3 sm:px-5 py-4 pb-24 lg:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <main className="flex-1 overflow-y-auto lg:overflow-visible w-full mx-auto max-w-6xl px-3 sm:px-5 py-3 lg:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch lg:items-start">
         {/* Stand / Atril Column */}
         <div
           className={`lg:col-span-5 lg:sticky lg:top-16 ${
             mobileTab === 'stand'
-              ? 'min-h-[calc(100dvh-9.5rem)] lg:min-h-0 flex flex-col justify-between gap-4'
+              ? 'h-full flex flex-col justify-between gap-2'
               : 'hidden lg:flex lg:flex-col lg:gap-3'
           }`}
         >
@@ -782,10 +782,10 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navegación móvil"
-        className={`lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-[env(safe-area-inset-bottom)] ${
+        className={`lg:hidden shrink-0 z-30 border-t pb-[env(safe-area-inset-bottom)] ${
           isDark
-            ? 'bg-zinc-950/90 border-zinc-800'
-            : 'bg-white/90 border-zinc-300'
+            ? 'bg-zinc-950 border-zinc-800'
+            : 'bg-white border-zinc-300'
         }`}
       >
         <div className="grid grid-cols-3 h-15">
