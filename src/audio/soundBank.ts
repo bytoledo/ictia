@@ -2,7 +2,68 @@ import type { AccentLevel } from '../core/types';
 
 export type SoundTimbre = 'mechanical' | 'woodblock' | 'soft' | 'digital';
 
+type SampleKey = 'bell' | 'metronome' | 'woodblock';
+
+const SAMPLE_FILES: Record<SampleKey, string> = {
+  bell: 'sounds/pling.wav',
+  metronome: 'sounds/metronome.wav',
+  woodblock: 'sounds/woodblock.wav',
+};
+
+const sampleCache = new WeakMap<AudioContext, Partial<Record<SampleKey, AudioBuffer>>>();
+const preloadPromises = new WeakMap<AudioContext, Promise<void>>();
 const noiseBufferCache = new WeakMap<AudioContext, AudioBuffer>();
+
+export function preloadSoundSamples(ctx: AudioContext): Promise<void> {
+  const existing = preloadPromises.get(ctx);
+  if (existing) return existing;
+
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+
+  const task = (async () => {
+    const loaded: Partial<Record<SampleKey, AudioBuffer>> = {};
+    await Promise.all(
+      (Object.entries(SAMPLE_FILES) as [SampleKey, string][]).map(
+        async ([key, relPath]) => {
+          try {
+            const res = await fetch(`${normalizedBase}${relPath}`);
+            if (!res.ok) return;
+            const arrayBuf = await res.arrayBuffer();
+            const audioBuf = await ctx.decodeAudioData(arrayBuf);
+            loaded[key] = audioBuf;
+          } catch {
+            // Fallback to procedural synthesis if offline/unavailable
+          }
+        },
+      ),
+    );
+    sampleCache.set(ctx, loaded);
+  })();
+
+  preloadPromises.set(ctx, task);
+  return task;
+}
+
+function playBufferSample(
+  ctx: AudioContext,
+  destination: AudioNode,
+  buffer: AudioBuffer,
+  time: number,
+  gainLevel: number,
+  playbackRate = 1.0,
+): void {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.setValueAtTime(playbackRate, time);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(gainLevel, time);
+
+  source.connect(gain);
+  gain.connect(destination);
+  source.start(time);
+}
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   const existing = noiseBufferCache.get(ctx);
@@ -12,7 +73,6 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < length; i++) {
-    // Exponentially decaying noise burst for natural transient attack
     const env = Math.exp(-i / (ctx.sampleRate * 0.004));
     data[i] = (Math.random() * 2 - 1) * env;
   }
@@ -28,7 +88,6 @@ function playWoodStrike(
   filterFreq: number,
   gainLevel: number,
 ): void {
-  // 1. Short filtered noise transient (wooden hammer/escapement click)
   const noise = ctx.createBufferSource();
   noise.buffer = getNoiseBuffer(ctx);
 
@@ -48,7 +107,6 @@ function playWoodStrike(
   noise.start(time);
   noise.stop(time + 0.024);
 
-  // 2. Warm hollow wood-box resonance
   const osc = ctx.createOscillator();
   const bodyGain = ctx.createGain();
   osc.type = 'triangle';
@@ -72,7 +130,6 @@ function playMechanicalBell(
   fundamentalHz: number,
   masterLevel: number,
 ): void {
-  // Warm brass metronome bell partials (fundamental + soft metallic overtones)
   const partials: ReadonlyArray<{ ratio: number; gain: number; decay: number }> = [
     { ratio: 1.0, gain: 0.38, decay: 0.28 },
     { ratio: 2.0, gain: 0.14, decay: 0.13 },
@@ -149,7 +206,8 @@ function playDigitalClick(
 }
 
 /**
- * Schedules a single procedural metronome click at an exact Web Audio timestamp.
+ * Schedules a metronome click using preloaded acoustic WAV samples when available,
+ * with procedural Web Audio synthesis as an instant fallback.
  */
 export function scheduleClick(
   ctx: AudioContext,
@@ -161,10 +219,23 @@ export function scheduleClick(
 ): void {
   if (accent === 0) return;
 
-  // Subtle +/- 2% organic variation so long practice sessions feel less robotic
+  const samples = sampleCache.get(ctx);
   const microVar = 0.98 + Math.random() * 0.04;
 
   if (timbre === 'mechanical') {
+    if (accent === 3 && !isCountIn && samples?.bell) {
+      playBufferSample(ctx, destination, samples.bell, time, 0.85, 1.0);
+      return;
+    }
+    if (samples?.metronome) {
+      const rate =
+        accent === 3 ? 1.14 : accent === 2 ? 1.06 : 0.96;
+      const gain = accent === 3 ? 0.88 : accent === 2 ? 0.82 : 0.64;
+      playBufferSample(ctx, destination, samples.metronome, time, gain * microVar, rate);
+      return;
+    }
+
+    // Procedural fallback
     if (accent === 3 && !isCountIn) {
       playWoodStrike(ctx, destination, time, 420, 1550, 0.55 * microVar);
       playMechanicalBell(ctx, destination, time, 1046.5, 0.92 * microVar);
@@ -179,6 +250,15 @@ export function scheduleClick(
   }
 
   if (timbre === 'woodblock') {
+    if (samples?.woodblock) {
+      const pitchBoost = isCountIn ? 1.12 : 1.0;
+      const rate =
+        (accent === 3 ? 1.12 : accent === 2 ? 1.0 : 0.88) * pitchBoost;
+      const gain = accent === 3 ? 0.92 : accent === 2 ? 0.74 : 0.56;
+      playBufferSample(ctx, destination, samples.woodblock, time, gain * microVar, rate);
+      return;
+    }
+
     const pitchBoost = isCountIn ? 1.15 : 1;
     if (accent === 3) {
       playWoodStrike(ctx, destination, time, 560 * pitchBoost, 1850, 0.9 * microVar);

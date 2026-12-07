@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'icons/*.png'],
+        includeAssets: ['favicon.svg', 'icons/*.png', 'sounds/*.wav'],
         manifest: {
           name: 'Ictia — Metrónomo Estructural',
           short_name: 'Ictia',
@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,wav}'],
         },
       }),
     ],

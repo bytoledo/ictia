@@ -1,7 +1,11 @@
 import { buildTimeline, computeSpeedTrainerOffset } from '../core/timeline';
 import type { PieceRoutine, TimelineBeatEvent } from '../core/types';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './scheduler.worker';
-import { scheduleClick, type SoundTimbre } from './soundBank';
+import {
+  preloadSoundSamples,
+  scheduleClick,
+  type SoundTimbre,
+} from './soundBank';
 
 const LOOKAHEAD_SECONDS = 0.1;
 const WORKER_INTERVAL_MS = 25;
@@ -169,6 +173,7 @@ export class AudioEngine {
   async start(routine: PieceRoutine, options: StartPlaybackOptions = {}): Promise<void> {
     await this.unlock();
     const ctx = this.ensureContext();
+    await preloadSoundSamples(ctx);
 
     this.activeRoutine = routine;
     this.startOptions = options;
