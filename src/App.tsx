@@ -467,7 +467,7 @@ export default function App() {
     >
       {/* Clean 1-line Header */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
+        className={`sticky top-0 z-30 border-b backdrop-blur-md pt-[env(safe-area-inset-top)] ${
           isDark ? 'bg-zinc-950/85 border-zinc-800' : 'bg-white/85 border-zinc-300'
         }`}
       >
